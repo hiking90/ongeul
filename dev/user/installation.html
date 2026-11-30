@@ -186,9 +186,13 @@
 <li><a href="https://github.com/hiking90/ongeul/releases">GitHub Releases</a> 페이지에서 최신 <code>.pkg</code> 파일을 다운로드합니다.</li>
 <li>다운로드한 <code>.pkg</code> 파일을 더블클릭합니다.</li>
 <li>Installer의 안내에 따라 설치합니다. <code>/Library/Input Methods</code>에 설치되며 관리자 권한이 필요합니다.</li>
+<li>설치가 끝나면 Installer가 로그아웃을 요구합니다. 로그아웃한 뒤 다시 로그인합니다.</li>
 </ol>
 <blockquote>
-<p><strong>0.4.1 이하에서 "현재 사용자만"으로 설치한 경우</strong>: 업데이트하면 <code>~/Library/Input Methods</code>의 설치본이 삭제되고 <code>/Library/Input Methods</code>로 옮겨집니다. 입력 소스 목록에 Ongeul이 보이지 않으면 로그아웃 후 다시 로그인하세요. 이전에 추가한 입력 소스는 이때 그대로 복원됩니다.</p>
+<p><strong>업데이트할 때도 로그아웃이 필요합니다.</strong> 기존 Ongeul 위에 설치하면 다시 로그인할 때까지 입력 소스 목록에서 Ongeul이 사라집니다. 이전에 추가한 입력 소스는 다시 로그인하면 그대로 복원됩니다.</p>
+</blockquote>
+<blockquote>
+<p><strong>0.4.1 이하에서 "현재 사용자만"으로 설치한 경우</strong>: 업데이트하면 <code>~/Library/Input Methods</code>의 설치본이 삭제되고 <code>/Library/Input Methods</code>로 옮겨집니다.</p>
 </blockquote>
 <h3 id="서명과-공증"><a class="header" href="#서명과-공증">서명과 공증</a></h3>
 <p>0.4.0부터 Ongeul은 Apple Developer ID 인증서로 서명되고 Apple의 공증(notarization)을
@@ -201,7 +205,7 @@
 <h3 id="입력기-등록"><a class="header" href="#입력기-등록">입력기 등록</a></h3>
 <p><code>.pkg</code> 설치가 완료되면, macOS에 Ongeul을 입력 소스로 등록해야 합니다. 등록하지 않으면 Ongeul이 설치되어 있어도 입력기로 사용할 수 없습니다.</p>
 <blockquote>
-<p>최초 설치 시 macOS가 새 입력기를 인식하려면 <strong>로그아웃 후 재로그인</strong>이 필요할 수 있습니다. 입력 소스 목록에 Ongeul이 보이지 않는다면 로그아웃 후 다시 시도하세요.</p>
+<p>입력 소스 목록에 Ongeul이 보이지 않는다면 로그아웃 후 다시 로그인한 뒤 시도하세요.</p>
 </blockquote>
 <ol>
 <li>메뉴 막대 우측의 <strong>입력기 아이콘</strong> 을 클릭합니다.</li>

@@ -212,9 +212,13 @@
 <li><a href="https://github.com/hiking90/ongeul/releases">GitHub Releases</a> 페이지에서 최신 <code>.pkg</code> 파일을 다운로드합니다.</li>
 <li>다운로드한 <code>.pkg</code> 파일을 더블클릭합니다.</li>
 <li>Installer의 안내에 따라 설치합니다. <code>/Library/Input Methods</code>에 설치되며 관리자 권한이 필요합니다.</li>
+<li>설치가 끝나면 Installer가 로그아웃을 요구합니다. 로그아웃한 뒤 다시 로그인합니다.</li>
 </ol>
 <blockquote>
-<p><strong>0.4.1 이하에서 "현재 사용자만"으로 설치한 경우</strong>: 업데이트하면 <code>~/Library/Input Methods</code>의 설치본이 삭제되고 <code>/Library/Input Methods</code>로 옮겨집니다. 입력 소스 목록에 Ongeul이 보이지 않으면 로그아웃 후 다시 로그인하세요. 이전에 추가한 입력 소스는 이때 그대로 복원됩니다.</p>
+<p><strong>업데이트할 때도 로그아웃이 필요합니다.</strong> 기존 Ongeul 위에 설치하면 다시 로그인할 때까지 입력 소스 목록에서 Ongeul이 사라집니다. 이전에 추가한 입력 소스는 다시 로그인하면 그대로 복원됩니다.</p>
+</blockquote>
+<blockquote>
+<p><strong>0.4.1 이하에서 "현재 사용자만"으로 설치한 경우</strong>: 업데이트하면 <code>~/Library/Input Methods</code>의 설치본이 삭제되고 <code>/Library/Input Methods</code>로 옮겨집니다.</p>
 </blockquote>
 <h3 id="서명과-공증"><a class="header" href="#서명과-공증">서명과 공증</a></h3>
 <p>0.4.0부터 Ongeul은 Apple Developer ID 인증서로 서명되고 Apple의 공증(notarization)을
@@ -227,7 +231,7 @@
 <h3 id="입력기-등록"><a class="header" href="#입력기-등록">입력기 등록</a></h3>
 <p><code>.pkg</code> 설치가 완료되면, macOS에 Ongeul을 입력 소스로 등록해야 합니다. 등록하지 않으면 Ongeul이 설치되어 있어도 입력기로 사용할 수 없습니다.</p>
 <blockquote>
-<p>최초 설치 시 macOS가 새 입력기를 인식하려면 <strong>로그아웃 후 재로그인</strong>이 필요할 수 있습니다. 입력 소스 목록에 Ongeul이 보이지 않는다면 로그아웃 후 다시 시도하세요.</p>
+<p>입력 소스 목록에 Ongeul이 보이지 않는다면 로그아웃 후 다시 로그인한 뒤 시도하세요.</p>
 </blockquote>
 <ol>
 <li>메뉴 막대 우측의 <strong>입력기 아이콘</strong> 을 클릭합니다.</li>
@@ -312,9 +316,9 @@
 <div style="break-before: page; page-break-before: always;"></div><h1 id="시작하기-1"><a class="header" href="#시작하기-1">시작하기</a></h1>
 <p>설치가 완료되면 다음 단계를 따라 Ongeul을 활성화하세요.</p>
 <h2 id="1-로그아웃로그인"><a class="header" href="#1-로그아웃로그인">1. 로그아웃/로그인</a></h2>
-<p>최초 설치 시 macOS가 새 입력기를 인식하려면 <strong>로그아웃 후 재로그인</strong>이 필요합니다.</p>
+<p>설치와 업데이트 후에는 <strong>로그아웃 후 재로그인</strong>해야 합니다. <code>.pkg</code> Installer가 설치를 마칠 때 로그아웃을 요구합니다.</p>
 <blockquote>
-<p>macOS는 입력기 목록을 로그인 시점에 캐시합니다. 로그아웃하지 않으면 Ongeul이 입력 소스 목록에 나타나지 않습니다.</p>
+<p>업데이트 후 로그아웃하지 않으면 다시 로그인할 때까지 입력 소스 목록에서 Ongeul이 사라집니다.</p>
 </blockquote>
 <h2 id="2-입력-소스-추가"><a class="header" href="#2-입력-소스-추가">2. 입력 소스 추가</a></h2>
 <ol>
@@ -611,8 +615,9 @@
 </ul>
 <div style="break-before: page; page-break-before: always;"></div><h1 id="문제-해결"><a class="header" href="#문제-해결">문제 해결</a></h1>
 <h2 id="입력기-목록에-ongeul이-보이지-않음"><a class="header" href="#입력기-목록에-ongeul이-보이지-않음">입력기 목록에 Ongeul이 보이지 않음</a></h2>
-<p><strong>원인</strong>: macOS는 입력기 목록을 로그인 시점에 캐시합니다.</p>
-<p><strong>해결</strong>: 로그아웃 후 재로그인하세요. 설치 직후에는 반드시 이 과정이 필요합니다.</p>
+<p><strong>원인</strong>: 기존 Ongeul 위에 업데이트하면 설치 직후 macOS 입력 소스 목록에서 Ongeul 항목이 사라지고,
+다시 로그인할 때까지 돌아오지 않습니다.</p>
+<p><strong>해결</strong>: 로그아웃 후 재로그인하세요. 이전에 추가한 입력 소스는 그대로 복원됩니다.</p>
 <h2 id="gatekeeper가-pkg-또는-앱-실행을-차단함"><a class="header" href="#gatekeeper가-pkg-또는-앱-실행을-차단함">Gatekeeper가 .pkg 또는 앱 실행을 차단함</a></h2>
 <p><strong>원인</strong>: 0.3.x 이하는 Developer ID 서명과 공증이 없어 macOS Gatekeeper가 차단합니다.</p>
 <p><strong>해결</strong>: <a href="https://github.com/hiking90/ongeul/releases">0.4.0 이상</a>으로 업데이트하세요.
@@ -853,6 +858,9 @@ rm -rf ~/Library/Input\ Methods/Ongeul.app
 </ul>
 <p>사용자 도메인은 0.4.2에서 제거했습니다. 사용자 도메인의 스크립트는 사용자 권한으로 실행되어
 <code>/Library</code>의 기존 앱을 지우지 못하므로, 앱이 두 곳에 남아 TIS 항목이 중복됩니다.</p>
+<p><code>enable_currentUserHome="false"</code>를 설정해도 <code>installer -dominfo</code>의 출력만 <code>LocalSystem</code>으로 바뀌고,
+<code>installer -target CurrentUserHomeDirectory</code>는 그대로 <code>~/Library</code>에 설치합니다. 그래서 <code>preinstall</code>이
+root가 아니면 <code>exit 1</code>로 설치를 중단합니다.</p>
 <h3 id="설치-스크립트"><a class="header" href="#설치-스크립트">설치 스크립트</a></h3>
 <p><code>tccutil reset Accessibility</code>는 기존 앱과 새 앱의 Team ID가 다르거나, 새 앱이 ad-hoc 서명이거나,
 기존 앱이 없을 때만 실행합니다. 기존 앱의 Team ID는 <code>preinstall</code>이 스크립트 디렉터리에 파일로 남기고
@@ -860,13 +868,26 @@ rm -rf ~/Library/Input\ Methods/Ongeul.app
 <p><code>--register-input-sources</code>(<code>TISRegisterInputSource</code>)는 기존 앱이 <code>/Library</code>와 <code>~/Library</code> 어디에도
 없는 최초 설치에서만 실행합니다. 설치 직후 TIS 목록에 Ongeul 항목이 없었던 횟수는 다음과 같습니다.</p>
 <div class="table-wrapper"><table><thead><tr><th>설치 경로</th><th>호출함</th><th>호출하지 않음</th></tr></thead><tbody>
-<tr><td>최초 설치 (macOS 26.6.2)</td><td>4회 중 0회</td><td>1회 중 1회</td></tr>
-<tr><td>최초 설치 (macOS 15.7.7)</td><td>2회 중 0회</td><td>1회 중 1회</td></tr>
-<tr><td><code>~/Library</code> 설치본에서 이동 (macOS 26.6.2)</td><td>4회 중 4회</td><td>4회 중 1회</td></tr>
+<tr><td>최초 설치 (macOS 26.6.2)</td><td>6회 중 0회</td><td>1회 중 1회</td></tr>
+<tr><td>최초 설치 (macOS 15.7.7)</td><td>3회 중 0회</td><td>1회 중 1회</td></tr>
 </tbody></table>
 </div>
-<p>이동 직후 항목이 없어도 활성 상태는 <code>AppleEnabledInputSources</code>에 남아 있으며, 재부팅 후 항목과 함께
-복원됩니다. 호출하지 않아도 항목이 사라지는 경우가 있으므로, 이 경로는 사용자 문서에 재로그인을 안내합니다.</p>
+<p>기존 앱 위에 설치하면 설치 후 약 5초 안에 TIS 목록에서 Ongeul 항목이 모두 사라지고, 120초 동안
+돌아오지 않았습니다. 설치 후 TIS 목록을 반복해서 조회한 결과는 다음과 같습니다.</p>
+<div class="table-wrapper"><table><thead><tr><th>설치 경로</th><th>macOS 26.6.2</th><th>macOS 15.7.7</th></tr></thead><tbody>
+<tr><td>최초 설치</td><td>3회 중 0회 소실</td><td>2회 중 0회 소실</td></tr>
+<tr><td>같은 위치 업데이트</td><td>3회 중 3회 소실</td><td>2회 중 2회 소실</td></tr>
+<tr><td><code>~/Library</code> 설치본에서 이동</td><td>2회 중 2회 소실</td><td>측정 안 함</td></tr>
+</tbody></table>
+</div>
+<p>0.4.0에서 0.4.1로 업데이트해도 4회 중 4회 사라졌으므로, 0.4.2에서 생긴 문제가 아닙니다. 업데이트에서
+<code>--register-input-sources</code>를 호출해도 소실을 막지 못해서 호출하지 않습니다. 설치 직후 한 번만 조회하면
+소실 전에 조회되는 경우가 많으므로, 측정할 때는 30초 이상 반복해서 조회합니다.</p>
+<p>활성 상태는 <code>AppleEnabledInputSources</code>에 남아 있어서, 재부팅하거나 <code>killall loginwindow</code>로 세션을 다시
+시작하면 항목이 활성 상태 그대로 복원됩니다(세션 재시작 7회 중 7회). 그래서 <code>distribution.xml</code>은
+<code>onConclusion="RequireLogout"</code>으로 설치 후 로그아웃을 요구합니다. 이 값은 패키지에 고정되므로 최초
+설치에서도 로그아웃을 요구합니다. 실제 로그아웃 절차, GUI Installer의 완료 화면, <code>installer</code> CLI에서
+이 값이 어떻게 처리되는지는 측정하지 않았습니다.</p>
 <p>설치 스크립트는 입력 소스를 활성화하지 않습니다. <code>tsInputModeDefaultStateKey=false</code>인 입력 모드에는
 <code>TISEnableInputSource</code>가 <code>err=0</code>만 반환하고 상태를 바꾸지 않습니다(macOS 15.7.7, 26.6.2에서 측정).
 이 값을 <code>true</code>로 바꾸면 활성화되지만 <code>TISDisableInputSource</code>도 효과가 없어져, 재부팅 후에도 켜진 상태로

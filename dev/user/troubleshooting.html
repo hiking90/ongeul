@@ -182,8 +182,9 @@
                     <main>
                         <h1 id="문제-해결"><a class="header" href="#문제-해결">문제 해결</a></h1>
 <h2 id="입력기-목록에-ongeul이-보이지-않음"><a class="header" href="#입력기-목록에-ongeul이-보이지-않음">입력기 목록에 Ongeul이 보이지 않음</a></h2>
-<p><strong>원인</strong>: macOS는 입력기 목록을 로그인 시점에 캐시합니다.</p>
-<p><strong>해결</strong>: 로그아웃 후 재로그인하세요. 설치 직후에는 반드시 이 과정이 필요합니다.</p>
+<p><strong>원인</strong>: 기존 Ongeul 위에 업데이트하면 설치 직후 macOS 입력 소스 목록에서 Ongeul 항목이 사라지고,
+다시 로그인할 때까지 돌아오지 않습니다.</p>
+<p><strong>해결</strong>: 로그아웃 후 재로그인하세요. 이전에 추가한 입력 소스는 그대로 복원됩니다.</p>
 <h2 id="gatekeeper가-pkg-또는-앱-실행을-차단함"><a class="header" href="#gatekeeper가-pkg-또는-앱-실행을-차단함">Gatekeeper가 .pkg 또는 앱 실행을 차단함</a></h2>
 <p><strong>원인</strong>: 0.3.x 이하는 Developer ID 서명과 공증이 없어 macOS Gatekeeper가 차단합니다.</p>
 <p><strong>해결</strong>: <a href="https://github.com/hiking90/ongeul/releases">0.4.0 이상</a>으로 업데이트하세요.

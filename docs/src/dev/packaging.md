@@ -51,6 +51,10 @@ scripts/pkg/
 사용자 도메인은 0.4.2에서 제거했습니다. 사용자 도메인의 스크립트는 사용자 권한으로 실행되어
 `/Library`의 기존 앱을 지우지 못하므로, 앱이 두 곳에 남아 TIS 항목이 중복됩니다.
 
+`enable_currentUserHome="false"`를 설정해도 `installer -dominfo`의 출력만 `LocalSystem`으로 바뀌고,
+`installer -target CurrentUserHomeDirectory`는 그대로 `~/Library`에 설치합니다. 그래서 `preinstall`이
+root가 아니면 `exit 1`로 설치를 중단합니다.
+
 ### 설치 스크립트
 
 `tccutil reset Accessibility`는 기존 앱과 새 앱의 Team ID가 다르거나, 새 앱이 ad-hoc 서명이거나,
@@ -62,12 +66,27 @@ scripts/pkg/
 
 | 설치 경로 | 호출함 | 호출하지 않음 |
 |---|---|---|
-| 최초 설치 (macOS 26.6.2) | 4회 중 0회 | 1회 중 1회 |
-| 최초 설치 (macOS 15.7.7) | 2회 중 0회 | 1회 중 1회 |
-| `~/Library` 설치본에서 이동 (macOS 26.6.2) | 4회 중 4회 | 4회 중 1회 |
+| 최초 설치 (macOS 26.6.2) | 6회 중 0회 | 1회 중 1회 |
+| 최초 설치 (macOS 15.7.7) | 3회 중 0회 | 1회 중 1회 |
 
-이동 직후 항목이 없어도 활성 상태는 `AppleEnabledInputSources`에 남아 있으며, 재부팅 후 항목과 함께
-복원됩니다. 호출하지 않아도 항목이 사라지는 경우가 있으므로, 이 경로는 사용자 문서에 재로그인을 안내합니다.
+기존 앱 위에 설치하면 설치 후 약 5초 안에 TIS 목록에서 Ongeul 항목이 모두 사라지고, 120초 동안
+돌아오지 않았습니다. 설치 후 TIS 목록을 반복해서 조회한 결과는 다음과 같습니다.
+
+| 설치 경로 | macOS 26.6.2 | macOS 15.7.7 |
+|---|---|---|
+| 최초 설치 | 3회 중 0회 소실 | 2회 중 0회 소실 |
+| 같은 위치 업데이트 | 3회 중 3회 소실 | 2회 중 2회 소실 |
+| `~/Library` 설치본에서 이동 | 2회 중 2회 소실 | 측정 안 함 |
+
+0.4.0에서 0.4.1로 업데이트해도 4회 중 4회 사라졌으므로, 0.4.2에서 생긴 문제가 아닙니다. 업데이트에서
+`--register-input-sources`를 호출해도 소실을 막지 못해서 호출하지 않습니다. 설치 직후 한 번만 조회하면
+소실 전에 조회되는 경우가 많으므로, 측정할 때는 30초 이상 반복해서 조회합니다.
+
+활성 상태는 `AppleEnabledInputSources`에 남아 있어서, 재부팅하거나 `killall loginwindow`로 세션을 다시
+시작하면 항목이 활성 상태 그대로 복원됩니다(세션 재시작 7회 중 7회). 그래서 `distribution.xml`은
+`onConclusion="RequireLogout"`으로 설치 후 로그아웃을 요구합니다. 이 값은 패키지에 고정되므로 최초
+설치에서도 로그아웃을 요구합니다. 실제 로그아웃 절차, GUI Installer의 완료 화면, `installer` CLI에서
+이 값이 어떻게 처리되는지는 측정하지 않았습니다.
 
 설치 스크립트는 입력 소스를 활성화하지 않습니다. `tsInputModeDefaultStateKey=false`인 입력 모드에는
 `TISEnableInputSource`가 `err=0`만 반환하고 상태를 바꾸지 않습니다(macOS 15.7.7, 26.6.2에서 측정).

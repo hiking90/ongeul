@@ -1,6 +1,13 @@
 #!/bin/bash
 # Ongeul .pkg preinstall script
-# 설치 위치는 /Library/Input Methods 하나다 (distribution.xml이 시스템 도메인만 허용).
+# 설치 위치는 /Library/Input Methods 하나다.
+
+# distribution.xml의 도메인 설정은 `installer -target CurrentUserHomeDirectory`를 막지 못한다.
+# 그 경로에서는 스크립트가 사용자 권한으로 실행되고 앱이 ~/Library에 설치되므로 여기서 중단한다.
+if [ "$(id -u)" -ne 0 ]; then
+    echo "Ongeul: per-user install is not supported; install to / with administrator rights"
+    exit 1
+fi
 
 SYSTEM_APP="/Library/Input Methods/Ongeul.app"
 

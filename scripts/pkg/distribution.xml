@@ -13,7 +13,8 @@
     </volume-check>
 
     <!-- 설치 도메인: 시스템 전체만 허용. 사용자 도메인의 스크립트는 사용자 권한으로 실행되어
-         /Library의 기존 앱을 지우지 못하므로, 앱이 두 곳에 남아 TIS 항목이 중복된다. -->
+         /Library의 기존 앱을 지우지 못하므로, 앱이 두 곳에 남아 TIS 항목이 중복된다.
+         이 설정은 `installer -target CurrentUserHomeDirectory`를 막지 못하므로 preinstall도 검사한다. -->
     <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true" />
 
     <choices-outline>
@@ -30,7 +31,10 @@
         <pkg-ref id="io.github.hiking90.inputmethod.Ongeul" />
     </choice>
 
+    <!-- 기존 앱 위에 설치하면 설치 후 약 5초 안에 TIS 목록에서 Ongeul 항목이 사라지고,
+         세션을 다시 시작해야 복원된다. 설치 스크립트로는 막을 수 없어 로그아웃을 요구한다.
+         이 값은 설치 상황에 따라 바꿀 수 없으므로 최초 설치에서도 로그아웃을 요구한다. -->
     <pkg-ref id="io.github.hiking90.inputmethod.Ongeul"
              version="0"
-             onConclusion="none">Ongeul-component.pkg</pkg-ref>
+             onConclusion="RequireLogout">Ongeul-component.pkg</pkg-ref>
 </installer-gui-script>

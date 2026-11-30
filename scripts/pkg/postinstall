@@ -1,6 +1,6 @@
 #!/bin/bash
 # Ongeul .pkg postinstall script
-# 설치 위치는 /Library/Input Methods 하나다 (distribution.xml이 시스템 도메인만 허용).
+# 설치 위치는 /Library/Input Methods 하나다 (preinstall이 root가 아닌 설치를 중단한다).
 
 BUNDLE_ID="io.github.hiking90.inputmethod.Ongeul"
 APP_PATH="/Library/Input Methods/Ongeul.app"
@@ -24,8 +24,8 @@ fi
 CONSOLE_USER=$( /usr/sbin/scutil <<< "show State:/Users/ConsoleUser" | awk '/Name :/ { print $3 }' )
 
 # 최초 설치에서만 입력 소스를 TIS에 등록한다. 호출하지 않으면 로그아웃 전까지 TIS 목록에 없다.
-# ~/Library 설치본을 옮기는 경우에는 호출하지 않는다. macOS 26.6.2에서 이동 직후 TIS 항목이
-# 사라진 횟수는 호출할 때 4회 중 4회, 호출하지 않을 때 4회 중 1회였다. 사라진 항목은 재부팅으로 복원된다.
+# 기존 앱 위에 설치하면 호출 여부와 상관없이 약 5초 안에 TIS 항목이 사라지고 세션을 다시 시작해야
+# 복원되므로, 업데이트에서는 호출하지 않는다. 그 복원은 distribution.xml의 RequireLogout이 맡는다.
 # 활성화는 사용자가 시스템 설정에서 한다 (main.swift 참고).
 if [ -f "$SCRIPT_DIR/.first-install" ] && [ -n "$CONSOLE_USER" ] && [ "$CONSOLE_USER" != "loginwindow" ] \
     && [ -x "$APP_PATH/Contents/MacOS/Ongeul" ]; then

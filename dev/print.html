@@ -974,12 +974,20 @@ rc가 "Latest"를 차지하지 않게 합니다.</p>
 </ol>
 <blockquote>
 <p><strong>태그 push 후 문서 URL을 직접 확인하세요.</strong> <code>docs/**</code>를 변경한 merge commit에 그대로
-태그를 찍으면 <code>docs.yml</code>과 <code>release.yml</code>이 같은 SHA로 Pages를 배포합니다. <code>v0.4.1</code>에서는
-두 번째 배포가 성공으로 끝났는데도 사이트 내용이 바뀌지 않아 <code>/0.4.1/</code> 경로가 404를
-반환했습니다. <code>gh-pages</code> 브랜치에는 파일이 정상적으로 들어가므로 workflow 결과만으로는
-알 수 없습니다.</p>
-<p>이때는 <code>docs/**</code>를 변경하는 새 커밋을 <code>main</code>에 넣습니다. <code>docs.yml</code>이 새 SHA로 배포하면서
-<code>gh-pages</code>에 있는 버전별 문서를 함께 복원합니다.</p>
+태그를 찍으면 <code>docs.yml</code>과 <code>release.yml</code>이 같은 SHA로 Pages를 배포합니다. <code>v0.4.1</code>과
+<code>v0.4.2</code>에서 두 번째 배포가 성공으로 끝났는데도 사이트 내용이 바뀌지 않아 버전 경로
+(<code>/0.4.1/</code>, <code>/0.4.2/</code>)가 404를 반환했습니다. <code>gh-pages</code> 브랜치에는 파일이 정상적으로
+들어가므로 workflow 결과만으로는 알 수 없습니다. 사이트 응답의 <code>last-modified</code>가
+<code>gh-pages</code>의 마지막 커밋보다 이르면 이 경우입니다.</p>
+<p>이때는 <code>docs.yml</code>을 새로 실행합니다. <code>docs.yml</code>이 배포하면서 <code>gh-pages</code>에 있는 버전별 문서를
+함께 복원합니다. <code>v0.4.1</code>과 <code>v0.4.2</code>에서는 <code>docs/**</code>를 변경하는 새 커밋을 <code>main</code>에 넣어 새 SHA로
+배포했습니다. <code>workflow_dispatch</code>로 실행하는 방법도 있지만, <code>main</code>의 SHA가 이미 배포된 SHA와 같을 때도
+효과가 있는지는 확인하지 않았습니다.</p>
+<pre><code class="language-bash">gh workflow run docs.yml --ref main
+</code></pre>
+<p>배포 단계가 실패한 run을 <code>gh run rerun</code>으로 다시 실행하면 안 됩니다. 빌드와 배포가 한 job이라 artifact
+업로드까지 다시 실행되므로 같은 run에 <code>github-pages</code> artifact가 두 개가 되고, <code>deploy-pages</code>가 "Multiple artifacts named
+github-pages"로 실패합니다(<code>v0.4.2</code>에서 확인).</p>
 </blockquote>
 <div style="break-before: page; page-break-before: always;"></div><h1 id="기여-가이드"><a class="header" href="#기여-가이드">기여 가이드</a></h1>
 <p>Ongeul 프로젝트에 기여해 주셔서 감사합니다!</p>

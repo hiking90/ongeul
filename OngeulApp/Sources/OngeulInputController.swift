@@ -684,6 +684,19 @@ class OngeulInputController: IMKInputController {
         }
     }
 
+    /// activateServer가 아이콘 동기화를 위해 selectMode를 호출할지 판단한다.
+    ///
+    /// TIS가 Ongeul의 다른 모드를 가리킬 때만 true다. TIS가 Ongeul이 아니면(systemMode == nil)
+    /// 호출하지 않는다. 앱이 secure input 진입 등으로 ABC를 고른 직후 activateServer가 오면,
+    /// 여기서 selectMode로 Ongeul을 다시 고르는 순간 앱의 ABC 처리와 겹쳐 IMK 세션이
+    /// deactivate된 채 다시 activate되지 않는다 (issue #28). Ongeul이 아닌 소스에서 되돌리는
+    /// 일은 사용자가 켠 InputSourceLock만 맡는다. InputSourceLock은 TIS 변경 알림 경로에서
+    /// deactivateServer를 기다린 뒤 복귀한다.
+    static func needsSelectModeOnActivate(systemMode: InputMode?, mode: InputMode) -> Bool {
+        guard let systemMode else { return false }
+        return systemMode != mode
+    }
+
     private var currentBundleId: String?
 
     /// currentBundleId의 English Lock 상태 캐시.
@@ -762,7 +775,8 @@ class OngeulInputController: IMKInputController {
         // 입력이 deactivate 틈으로 유실된다. 모드가 실제로 어긋났을 때만 1회 갱신하면,
         // 갱신 직후 systemMode가 일치하게 되어 다음 activate에서 루프가 끊긴다.
         cancelSelectMode()
-        let needsSelectMode = systemMode != coordinator.mode
+        let needsSelectMode = Self.needsSelectModeOnActivate(
+            systemMode: systemMode, mode: coordinator.mode)
         os_log("activateServer: %{public}@ tis=%{public}@ → mode=%{public}@ tisDirty=%d selectMode=%d",
                log: log, type: .default, bundleId, Self.modeName(systemMode),
                Self.modeName(coordinator.mode), coordinator.tisDirty ? 1 : 0, needsSelectMode ? 1 : 0)
@@ -1373,11 +1387,19 @@ class OngeulInputController: IMKInputController {
     }
 
     /// 타이머 만료 또는 flush 시 호출. client가 없으면 조용히 폐기.
+    ///
+    /// TIS가 Ongeul이 아니면 호출하지 않는다 (issue #28). 한/영 전환 후 0.6초 안에 앱이 ABC를
+    /// 고르고 deactivateServer를 보내면, flush된 selectMode가 앱의 ABC 처리와 겹친다.
+    /// 폐기해도 tisDirty가 남아 있으므로 다음 activateServer가 모드 불일치를 보고 동기화한다.
     private func fireSelectMode() {
         let modeId = pendingSelectModeId
         pendingSelectModeTask = nil
         pendingSelectModeId = nil
         guard let modeId, let client: any IMKTextInput = self.client() else { return }
+        guard Self.isOngeulActiveInputSource() else {
+            os_log("fireSelectMode: dropped — tis=other (%{public}@)", log: log, type: .default, modeId)
+            return
+        }
         os_log("fireSelectMode: %{public}@", log: log, type: .default, modeId)
         client.selectMode(modeId)
     }

@@ -232,22 +232,32 @@ root가 아니면 <code>exit 1</code>로 설치를 중단합니다.</p>
 <tr><td>최초 설치 (macOS 15.7.7)</td><td>3회 중 0회</td><td>1회 중 1회</td></tr>
 </tbody></table>
 </div>
-<p>기존 앱 위에 설치하면 설치 후 약 5초 안에 TIS 목록에서 Ongeul 항목이 모두 사라지고, 120초 동안
-돌아오지 않았습니다. 설치 후 TIS 목록을 반복해서 조회한 결과는 다음과 같습니다.</p>
+<p>기존 앱 위에 설치하면 설치 후 약 5초 안에 TIS 목록에서 Ongeul 항목이 모두 사라지고, 조회하는 동안
+(최대 120초) 돌아오지 않는 경우가 있습니다. 설치 후 TIS 목록을 1초 간격으로 조회해 항목이 사라진 횟수는
+다음과 같습니다(VM에서 측정, 업데이트와 이동은 0.4.1에서 0.4.2 빌드로 설치).</p>
 <div class="table-wrapper"><table><thead><tr><th>설치 경로</th><th>macOS 26.6.2</th><th>macOS 15.7.7</th></tr></thead><tbody>
-<tr><td>최초 설치</td><td>3회 중 0회 소실</td><td>2회 중 0회 소실</td></tr>
-<tr><td>같은 위치 업데이트</td><td>3회 중 3회 소실</td><td>2회 중 2회 소실</td></tr>
-<tr><td><code>~/Library</code> 설치본에서 이동</td><td>2회 중 2회 소실</td><td>측정 안 함</td></tr>
+<tr><td>최초 설치</td><td>4회 중 0회</td><td>2회 중 0회</td></tr>
+<tr><td>같은 위치 업데이트</td><td>4회 중 4회</td><td>5회 중 3회</td></tr>
+<tr><td><code>~/Library</code> 설치본에서 이동</td><td>2회 중 2회</td><td>측정 안 함</td></tr>
 </tbody></table>
 </div>
+<p>macOS 15.7.7의 같은 위치 업데이트에서 항목이 유지된 2회는 120초 동안 3개가 그대로 남았습니다. 같은
+스크립트를 동시에 실행한 VM 두 대에서도 결과가 갈렸고, 차이를 만드는 조건은 찾지 못했습니다.</p>
 <p>0.4.0에서 0.4.1로 업데이트해도 4회 중 4회 사라졌으므로, 0.4.2에서 생긴 문제가 아닙니다. 업데이트에서
 <code>--register-input-sources</code>를 호출해도 소실을 막지 못해서 호출하지 않습니다. 설치 직후 한 번만 조회하면
 소실 전에 조회되는 경우가 많으므로, 측정할 때는 30초 이상 반복해서 조회합니다.</p>
 <p>활성 상태는 <code>AppleEnabledInputSources</code>에 남아 있어서, 재부팅하거나 <code>killall loginwindow</code>로 세션을 다시
-시작하면 항목이 활성 상태 그대로 복원됩니다(세션 재시작 7회 중 7회). 그래서 <code>distribution.xml</code>은
+시작하면 항목이 활성 상태 그대로 복원됩니다(세션 재시작 9회 중 9회). 그래서 <code>distribution.xml</code>은
 <code>onConclusion="RequireLogout"</code>으로 설치 후 로그아웃을 요구합니다. 이 값은 패키지에 고정되므로 최초
-설치에서도 로그아웃을 요구합니다. 실제 로그아웃 절차, GUI Installer의 완료 화면, <code>installer</code> CLI에서
-이 값이 어떻게 처리되는지는 측정하지 않았습니다.</p>
+설치에서도 로그아웃을 요구합니다.</p>
+<ul>
+<li>GUI Installer: 완료 화면에서 로그아웃하면 Installer가 loginwindow에 <code>kAEReallyLogOut</code>을 보내 실제로
+로그아웃합니다. 실제 Mac에서 <code>~/Library</code>의 0.4.1을 0.4.2로 업데이트한 뒤 다시 로그인했을 때 항목 3개가
+활성 상태로 남아 있었고, 손쉬운 사용 권한도 유지됐습니다(1회). 로그아웃 전에 항목이 사라졌는지는
+조회하지 않았습니다.</li>
+<li><code>installer</code> CLI: <code>The install requires logging out now.</code>를 출력하고 종료 코드 0으로 끝납니다.
+로그아웃은 하지 않으므로, CLI로 업데이트한 경우에는 직접 로그아웃해야 합니다.</li>
+</ul>
 <p>설치 스크립트는 입력 소스를 활성화하지 않습니다. <code>tsInputModeDefaultStateKey=false</code>인 입력 모드에는
 <code>TISEnableInputSource</code>가 <code>err=0</code>만 반환하고 상태를 바꾸지 않습니다(macOS 15.7.7, 26.6.2에서 측정).
 이 값을 <code>true</code>로 바꾸면 활성화되지만 <code>TISDisableInputSource</code>도 효과가 없어져, 재부팅 후에도 켜진 상태로

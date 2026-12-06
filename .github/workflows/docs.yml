@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - 'docs/**'
+  # 배포가 실패했거나 사이트가 갱신되지 않았을 때 커밋 없이 다시 배포한다.
+  # 실패한 run을 다시 실행하면 github-pages artifact가 run 안에 두 개가 되어 deploy-pages가 거부한다.
+  workflow_dispatch:
 
 permissions:
   contents: write

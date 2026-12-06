@@ -181,5 +181,15 @@ git tag v0.4.0-rc1 && git push origin v0.4.0-rc1   # 문서 배포 트리거
 > 들어가므로 workflow 결과만으로는 알 수 없습니다. 사이트 응답의 `last-modified`가
 > `gh-pages`의 마지막 커밋보다 이르면 이 경우입니다.
 >
-> 이때는 `docs/**`를 변경하는 새 커밋을 `main`에 넣습니다. `docs.yml`이 새 SHA로 배포하면서
-> `gh-pages`에 있는 버전별 문서를 함께 복원합니다.
+> 이때는 `docs.yml`을 새로 실행합니다. `docs.yml`이 배포하면서 `gh-pages`에 있는 버전별 문서를
+> 함께 복원합니다. `v0.4.1`과 `v0.4.2`에서는 `docs/**`를 변경하는 새 커밋을 `main`에 넣어 새 SHA로
+> 배포했습니다. `workflow_dispatch`로 실행하는 방법도 있지만, `main`의 SHA가 이미 배포된 SHA와 같을 때도
+> 효과가 있는지는 확인하지 않았습니다.
+>
+> ```bash
+> gh workflow run docs.yml --ref main
+> ```
+>
+> 배포 단계가 실패한 run을 `gh run rerun`으로 다시 실행하면 안 됩니다. 빌드와 배포가 한 job이라 artifact
+> 업로드까지 다시 실행되므로 같은 run에 `github-pages` artifact가 두 개가 되고, `deploy-pages`가 "Multiple artifacts named
+> github-pages"로 실패합니다(`v0.4.2`에서 확인).

@@ -56,4 +56,19 @@ class InputControllerIntegrationTests: XCTestCase {
         let handled = sendKeyDown("b", keyCode: 0x0B)
         XCTAssertFalse(handled)
     }
+
+    /// 시스템이 엔진과 같은 모드를 setValue로 알려 오면 TIS 동기 관측이므로 tisDirty를 청산한다.
+    /// 남겨 두면 다음 activateServer가 낡은 tisDirty를 믿고 TIS를 무시한다.
+    func testSetValueWithSameMode_clearsTisDirty() {
+        let coordinator = OngeulInputController.coordinator
+        _ = coordinator.toggleMode(for: nil)
+        XCTAssertTrue(coordinator.tisDirty)
+
+        let modeId = coordinator.mode == .english
+            ? "io.github.hiking90.inputmethod.Ongeul.English"
+            : "io.github.hiking90.inputmethod.Ongeul"
+        controller.setValue(modeId, forTag: 0x696D696D, client: client)
+
+        XCTAssertFalse(coordinator.tisDirty)
+    }
 }

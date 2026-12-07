@@ -1147,8 +1147,12 @@ class OngeulInputController: IMKInputController {
                log: log, type: .default, currentBundleId ?? "nil",
                Self.modeName(coordinator.mode), Self.modeName(targetMode))
 
-        // re-entrancy 방지: 이미 동일 모드면 무시
-        guard coordinator.mode != targetMode else { return }
+        // re-entrancy 방지: 이미 동일 모드면 무시.
+        // 단 시스템이 엔진과 같은 모드를 알려 왔으므로 TIS 동기 관측이다 → dirty 청산 (doc 34).
+        guard coordinator.mode != targetMode else {
+            coordinator.markTisSynced()
+            return
+        }
 
         // English Lock 상태면 외부 변경 거부 → 강제로 English 아이콘 복원
         // 사용자에게 잠금 상태임을 시각적으로 알림 (왜 안 바뀌는지 명확히)

@@ -212,6 +212,12 @@ final class InputStateCoordinator: FocusStealModeController {
         setMode(mode, syncCapsLock: false)
     }
 
+    /// 시스템이 엔진과 같은 모드를 알려 왔을 때 호출 — TIS 동기 관측이므로 dirty를 청산한다 (doc 34).
+    /// 청산하지 않으면 다음 activateServer가 stale한 dirty를 보고 TIS를 무시한다.
+    func markTisSynced() {
+        tisDirty = false
+    }
+
     /// 시스템 발 모드 변경 (setValue:forTag:client: 경유).
     /// UI/아이콘은 이미 시스템이 변경했으므로 내부 상태만 동기화.
     /// flush 결과를 반환하여 호출자가 client에 적용할 수 있도록 한다.

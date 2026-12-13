@@ -16,6 +16,19 @@ pub(crate) fn warn_unexpected(context: &str, detail: impl std::fmt::Debug) {
     eprintln!("[ongeul] {context}: {detail:?}");
 }
 
+/// `warn_unexpected`와 같지만 `input`이 사용자가 입력한 자모에서 나온 값일 때 쓴다.
+/// debug 빌드에서만 값을 출력하고, release 빌드에서는 context만 남긴다.
+/// release에서 입력 문자가 stderr로 나가지 않도록 하기 위한 구분이다.
+pub(crate) fn warn_unexpected_input(context: &str, input: impl std::fmt::Debug) {
+    #[cfg(debug_assertions)]
+    eprintln!("[ongeul] {context}: {input:?}");
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = input;
+        eprintln!("[ongeul] {context}: <redacted>");
+    }
+}
+
 /// 키 처리 결과 (UniFFI → Swift 전달용)
 #[derive(uniffi::Record, Debug, Clone)]
 pub struct ProcessResult {

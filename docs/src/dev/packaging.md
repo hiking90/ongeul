@@ -46,14 +46,27 @@ scripts/pkg/
 
 - 설치 대상: macOS 14.0 이상
 - 아키텍처: x86_64, arm64
-- 설치 위치: `/Library/Input Methods` (시스템 도메인만 허용)
+- 설치 위치: 부팅 볼륨의 `/Library/Input Methods` (`rootVolumeOnly="true"`)
 
 사용자 도메인은 0.4.2에서 제거했습니다. 사용자 도메인의 스크립트는 사용자 권한으로 실행되어
 `/Library`의 기존 앱을 지우지 못하므로, 앱이 두 곳에 남아 TIS 항목이 중복됩니다.
 
-`enable_currentUserHome="false"`를 설정해도 `installer -dominfo`의 출력만 `LocalSystem`으로 바뀌고,
-`installer -target CurrentUserHomeDirectory`는 그대로 `~/Library`에 설치합니다. 그래서 `preinstall`이
-root가 아니면 `exit 1`로 설치를 중단합니다.
+설치 프로그램의 대상 선택 화면은 `<domains>` 대신 `rootVolumeOnly="true"`를 써서 없앴습니다.
+설치 프로그램에서 확인한 동작은 다음과 같습니다.
+
+| `distribution.xml` | 소개 화면에서 "계속"을 누른 뒤 | 확인한 macOS |
+|---|---|---|
+| `<domains enable_localSystem="true">`만 (0.4.2) | 대상 선택 화면. 고를 수 있는 항목은 "모든 사용자를 위해 설치" 하나 | 26.6.2 |
+| 둘 다 없음 | 설치 유형 화면. "설치 위치 변경" 버튼이 있고, 누르면 디스크 선택 화면이 열림 | 26.6.2 |
+| `rootVolumeOnly="true"`만 | 설치 유형 화면. "설치 위치 변경" 버튼 없음 | 15.7.7, 26.6.2 |
+
+왼쪽 단계 목록의 "대상 디스크 선택" 항목은 세 경우 모두 남습니다. `rootVolumeOnly`는 Apple 문서에
+deprecated로 적혀 있으므로, 새 macOS에서 화면이 다시 나오면 이 표부터 다시 측정합니다.
+
+`<domains>`에서 `enable_currentUserHome="false"`를 설정했을 때 `installer -dominfo`의 출력만
+`LocalSystem`으로 바뀌고, `installer -target CurrentUserHomeDirectory`는 그대로 `~/Library`에 설치했습니다.
+`rootVolumeOnly`가 이 명령을 막는지는 측정하지 않았습니다. 어느 경우든 `preinstall`이 root가 아니면
+`exit 1`로 설치를 중단합니다.
 
 ### 설치 스크립트
 

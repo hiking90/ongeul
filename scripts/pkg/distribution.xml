@@ -3,7 +3,14 @@
     <title>Ongeul 한글 입력기</title>
     <welcome file="welcome.html" />
     <conclusion file="conclusion.html" />
-    <options customize="never" require-scripts="false" hostArchitectures="x86_64,arm64" />
+    <!-- rootVolumeOnly: 설치 위치는 부팅 볼륨의 /Library/Input Methods 하나다.
+         <domains>를 쓰면 켜진 도메인이 하나뿐이어도 대상 선택 화면이 나오고,
+         둘 다 없으면 "설치 위치 변경" 버튼으로 디스크 선택 화면이 열린다.
+         rootVolumeOnly만 두면 두 화면 모두 나오지 않는다 (macOS 15.7.7, 26.6.2에서 확인).
+         사용자 도메인을 두지 않는 이유: 그 도메인의 스크립트는 사용자 권한으로 실행되어
+         /Library의 기존 앱을 지우지 못하므로, 앱이 두 곳에 남아 TIS 항목이 중복된다.
+         `installer -target CurrentUserHomeDirectory`는 preinstall이 막는다. -->
+    <options customize="never" require-scripts="false" rootVolumeOnly="true" hostArchitectures="x86_64,arm64" />
 
     <!-- macOS 14.0 (Sonoma) 이상 필수 -->
     <volume-check>
@@ -11,11 +18,6 @@
             <os-version min="14.0" />
         </allowed-os-versions>
     </volume-check>
-
-    <!-- 설치 도메인: 시스템 전체만 허용. 사용자 도메인의 스크립트는 사용자 권한으로 실행되어
-         /Library의 기존 앱을 지우지 못하므로, 앱이 두 곳에 남아 TIS 항목이 중복된다.
-         이 설정은 `installer -target CurrentUserHomeDirectory`를 막지 못하므로 preinstall도 검사한다. -->
-    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true" />
 
     <choices-outline>
         <line choice="default">

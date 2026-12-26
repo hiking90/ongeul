@@ -762,7 +762,8 @@ class OngeulInputController: IMKInputController {
         let systemMode = Self.currentSystemInputMode()
         let effect = coordinator.activateApp(
             bundleId: bundleId,
-            systemMode: systemMode
+            systemMode: systemMode,
+            session: self
         )
         refreshLockCache()
         if let client = sender as? (any IMKTextInput) {
@@ -1155,7 +1156,7 @@ class OngeulInputController: IMKInputController {
 
         // 미반영 모드를 적용한 직후의 setValue는 문서의 입력 소스 복원이 지정한 전환 전 모드다
         // (doc 36). 따르지 않고 엔진 모드를 유지한다. TIS 반영은 debounce 경로에 맡긴다.
-        if case .keepEngine(let kept) = coordinator.decideExternalMode(targetMode, for: currentBundleId) {
+        if case .keepEngine(let kept) = coordinator.decideExternalMode(targetMode, session: self) {
             os_log("setValue(imim): unsynced kept engine (%{public}@ %{public}@)",
                    log: log, type: .default, currentBundleId ?? "nil", Self.modeName(kept))
             scheduleSelectMode(InputModeID.from(kept))
@@ -1400,7 +1401,7 @@ class OngeulInputController: IMKInputController {
         guard let modeId = pendingSelectModeId else { return }
         cancelSelectMode()
         guard let bundleId = currentBundleId, let mode = InputModeID.toMode(modeId) else { return }
-        coordinator.keepUnsyncedMode(mode, for: bundleId)
+        coordinator.keepUnsyncedMode(mode, for: bundleId, session: self)
         os_log("deactivateServer: unsynced kept (%{public}@ %{public}@)",
                log: log, type: .default, bundleId, Self.modeName(mode))
     }
@@ -1434,7 +1435,7 @@ class OngeulInputController: IMKInputController {
         }
         os_log("fireSelectMode: %{public}@", log: log, type: .default, modeId)
         // TIS 반영이 끝나므로 이 앱의 미반영 모드는 더 필요 없다 (doc 36).
-        coordinator.unsyncedModeDidSync(for: currentBundleId)
+        coordinator.unsyncedModeDidSync(session: self)
         client.selectMode(modeId)
     }
 

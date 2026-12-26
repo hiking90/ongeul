@@ -15,6 +15,7 @@ final class UnsyncedModeControllerTests: XCTestCase {
     private var coordinator: InputStateCoordinator!
     private var controller: OngeulInputController!
     private var client: MockInputClient!
+    private let otherSession = NSObject()
 
     override func setUp() {
         super.setUp()
@@ -26,7 +27,7 @@ final class UnsyncedModeControllerTests: XCTestCase {
         controller = OngeulInputController()
         client = MockInputClient()
         controller.currentBundleId = app
-        _ = coordinator.activateApp(bundleId: app, systemMode: .korean)
+        _ = coordinator.activateApp(bundleId: app, systemMode: .korean, session: controller)
         XCTAssertEqual(coordinator.mode, .korean)
     }
 
@@ -61,31 +62,31 @@ final class UnsyncedModeControllerTests: XCTestCase {
         deactivate()
 
         XCTAssertNil(controller.pendingSelectModeId)
-        XCTAssertEqual(coordinator.unsyncedMode(for: app), .english)
+        XCTAssertEqual(coordinator.unsyncedMode(session: controller), .english)
     }
 
     /// 다음 앱의 activateServer가 먼저 도착해 엔진이 이미 그 앱의 모드여도, 보류된 모드를 보관한다.
     func testDeactivateAfterNextAppActivated_keepsPendingModeNotEngineMode() {
         toggle()
-        _ = coordinator.activateApp(bundleId: otherApp, systemMode: .korean)
+        _ = coordinator.activateApp(bundleId: otherApp, systemMode: .korean, session: otherSession)
         XCTAssertEqual(coordinator.mode, .korean)
 
         deactivate()
 
-        XCTAssertEqual(coordinator.unsyncedMode(for: app), .english)
+        XCTAssertEqual(coordinator.unsyncedMode(session: controller), .english)
     }
 
     func testDeactivateWithoutPendingSelectMode_keepsNothing() {
         deactivate()
 
-        XCTAssertNil(coordinator.unsyncedMode(for: app))
+        XCTAssertNil(coordinator.unsyncedMode(session: controller))
     }
 
     func testSetValueAfterReturn_doesNotRollBackEngineMode() {
         toggle()
         deactivate()
-        _ = coordinator.activateApp(bundleId: otherApp, systemMode: .korean)
-        let effect = coordinator.activateApp(bundleId: app, systemMode: .korean)
+        _ = coordinator.activateApp(bundleId: otherApp, systemMode: .korean, session: otherSession)
+        let effect = coordinator.activateApp(bundleId: app, systemMode: .korean, session: controller)
         XCTAssertTrue(effect.appliedUnsyncedMode)
 
         // 문서의 입력 소스 복원이 전환 전 모드(한글)를 두 번 지정한다.
@@ -95,6 +96,35 @@ final class UnsyncedModeControllerTests: XCTestCase {
         XCTAssertEqual(coordinator.mode, .english)
         XCTAssertEqual(controller.pendingSelectModeId, englishId, "selectMode는 debounce 경로로 넘긴다")
         XCTAssertTrue(coordinator.tisDirty)
+    }
+
+    /// 같은 앱의 다른 문서(다른 컨트롤러)는 미반영 모드를 받지 않고 setValue를 따른다.
+    func testOtherControllerOfSameApp_followsSetValue() {
+        toggle()
+        deactivate()
+        let other = OngeulInputController()
+        other.currentBundleId = app
+        let effect = coordinator.activateApp(bundleId: app, systemMode: .korean, session: other)
+        XCTAssertFalse(effect.appliedUnsyncedMode)
+
+        other.setValue(koreanId, forTag: imim, client: client)
+
+        XCTAssertEqual(coordinator.mode, .korean)
+        XCTAssertNil(other.pendingSelectModeId)
+        XCTAssertEqual(coordinator.unsyncedMode(session: controller), .english)
+    }
+
+    /// 전환 직후 사용자가 다른 입력 소스를 골랐다. 보관한 값을 버리고, 복귀한 활성화는 TIS를 따른다.
+    func testInputSourceLeftOngeulAfterKeep_clearsAndReturnFollowsSystem() {
+        toggle()
+        deactivate()
+
+        XCTAssertTrue(coordinator.inputSourceLeftOngeul(frontmostBundleId: app))
+
+        XCTAssertNil(coordinator.unsyncedMode(session: controller))
+        let effect = coordinator.activateApp(bundleId: app, systemMode: .korean, session: controller)
+        XCTAssertFalse(effect.appliedUnsyncedMode)
+        XCTAssertEqual(coordinator.mode, .korean)
     }
 
     func testSetValueWithoutUnsyncedMode_followsSystem() {

@@ -256,6 +256,16 @@ final class InputSourceLock: NSObject {
             return
         }
 
+        // 입력 소스가 Ongeul을 벗어났음을 coordinator에 알린다 (doc 36). 아래에서 곧바로 Ongeul로
+        // 되돌리면, 같은 알림을 받는 InputSourceChangeObserver는 이미 Ongeul인 TIS를 보고 아무것도
+        // 하지 않는다(측정: lock을 켠 ABC 선택 20회 중 0회 정리). 그러면 미반영 모드가 기한 없이
+        // 남아, 나중에 그 앱이 활성화될 때 사용자가 고른 모드를 1초 동안 따르지 않는다.
+        let frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        if OngeulInputController.coordinator.inputSourceLeftOngeul(frontmostBundleId: frontmost) {
+            os_log("InputSourceLock: left Ongeul — unsynced cleared (%{public}@)",
+                   log: log, type: .default, frontmost ?? "nil")
+        }
+
         lastSwitchTime = now
         let err = TISSelectInputSource(ongeul)
         if err != noErr {

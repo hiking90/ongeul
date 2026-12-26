@@ -176,7 +176,8 @@ final class UnsyncedModeTests: XCTestCase {
         coordinator.keepUnsyncedMode(.korean, for: appB)
         XCTAssertTrue(coordinator.tisDirty)
 
-        coordinator.inputSourceLeftOngeul(frontmostBundleId: appA)
+        XCTAssertTrue(coordinator.inputSourceLeftOngeul(frontmostBundleId: appA))
+        XCTAssertFalse(coordinator.inputSourceLeftOngeul(frontmostBundleId: appA), "정리할 것이 없으면 false")
 
         XCTAssertNil(coordinator.unsyncedMode(for: appA))
         XCTAssertEqual(coordinator.unsyncedMode(for: appB), .korean, "다른 앱의 값은 남는다")
@@ -189,8 +190,8 @@ final class UnsyncedModeTests: XCTestCase {
         _ = coordinator.toggleMode(for: appA)
         coordinator.keepUnsyncedMode(.english, for: appA)
 
-        coordinator.inputSourceLeftOngeul(frontmostBundleId: appB)
-        coordinator.inputSourceLeftOngeul(frontmostBundleId: nil)
+        XCTAssertFalse(coordinator.inputSourceLeftOngeul(frontmostBundleId: appB))
+        XCTAssertFalse(coordinator.inputSourceLeftOngeul(frontmostBundleId: nil))
 
         XCTAssertEqual(coordinator.unsyncedMode(for: appA), .english)
         XCTAssertTrue(coordinator.tisDirty)

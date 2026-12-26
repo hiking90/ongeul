@@ -331,10 +331,19 @@ final class InputStateCoordinator: FocusStealModeController {
     /// 그 앱의 미반영 모드를 버리고 dirty를 내린다. 엔진이 전환한 모드를 반영할 대상이 없다.
     /// 맨 앞 앱이 다르면 앱 전환이다(옮겨 간 앱의 문서가 다른 입력 소스를 쓴다). 떠난 앱의
     /// 미반영 모드는 복귀 때 써야 하므로 그대로 둔다.
-    func inputSourceLeftOngeul(frontmostBundleId: String?) {
-        guard let frontmostBundleId, frontmostBundleId == activeAppBundleId else { return }
+    ///
+    /// client의 bundle ID가 맨 앞 앱과 다른 경우(시스템 대화상자처럼 다른 프로세스가 입력란을
+    /// 그리는 경우)에는 조건이 성립하지 않아 아무것도 지우지 않는다. 그때는 복귀 시 엔진이
+    /// 전환한 모드를 유지하고 debounce된 selectMode가 TIS를 맞춘다.
+    ///
+    /// - Returns: 상태를 정리했으면 true. 로그용.
+    @discardableResult
+    func inputSourceLeftOngeul(frontmostBundleId: String?) -> Bool {
+        guard let frontmostBundleId, frontmostBundleId == activeAppBundleId else { return false }
+        let hadState = tisDirty || unsyncedModes[frontmostBundleId] != nil
         unsyncedModes[frontmostBundleId] = nil
         tisDirty = false
+        return hadState
     }
 
     /// 시스템 발 모드 변경 (setValue:forTag:client: 경유).

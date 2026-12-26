@@ -14,7 +14,7 @@ macro_rules! try_convert {
         match $conv {
             Some(idx) => idx,
             None => {
-                crate::warn_unexpected($name, $ch);
+                crate::warn_unexpected_input($name, $ch);
                 let committed = $self.commit_current();
                 return AutomataResult::handled(committed, None);
             }
@@ -216,7 +216,7 @@ impl JamoAutomata {
         // 종성을 초성으로 변환
         let Some(next_l) = unicode::jongseong_to_choseong(t) else {
             // 종성 분리 불가: 현재 음절을 종성 포함 그대로 확정 + 새 모음만 시작
-            crate::warn_unexpected("jongseong_to_choseong", t);
+            crate::warn_unexpected_input("jongseong_to_choseong", t);
             let committed = self.commit_current();
             self.buffer.jungseong = Some(v_idx);
             self.buffer.state = AutomataState::Jungseong;
@@ -253,7 +253,7 @@ impl JamoAutomata {
         // 겹종성 분리
         let Some((first_t, second_ch)) = unicode::split_double_jongseong(t) else {
             // 겹종성 분리 불가: 현재 음절 그대로 확정 + 새 모음만 시작
-            crate::warn_unexpected("split_double_jongseong", t);
+            crate::warn_unexpected_input("split_double_jongseong", t);
             let committed = self.commit_current();
             self.buffer.jungseong = Some(v_idx);
             self.buffer.state = AutomataState::Jungseong;
@@ -261,7 +261,7 @@ impl JamoAutomata {
         };
         let Some(next_l) = unicode::compat_to_choseong(second_ch) else {
             // 둘째 자모 초성 변환 불가: 현재 음절 그대로 확정 + 새 모음만 시작
-            crate::warn_unexpected("compat_to_choseong", second_ch);
+            crate::warn_unexpected_input("compat_to_choseong", second_ch);
             let committed = self.commit_current();
             self.buffer.jungseong = Some(v_idx);
             self.buffer.state = AutomataState::Jungseong;
@@ -368,7 +368,7 @@ impl Automata for JamoAutomata {
                     // 겹모음 상태에서 또 모음 → 현재 확정 + 새 모음
                     let committed = self.commit_current();
                     let Some(v_idx) = unicode::compat_to_jungseong(ch) else {
-                        crate::warn_unexpected("compat_to_jungseong", ch);
+                        crate::warn_unexpected_input("compat_to_jungseong", ch);
                         return AutomataResult::handled(committed, None);
                     };
                     self.buffer.jungseong = Some(v_idx);

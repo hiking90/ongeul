@@ -523,7 +523,7 @@ class OngeulInputController: IMKInputController {
     // SelectMode 디바운스: 토글 직후 macOS IMK가 ~100–350ms 동안 keystroke dispatch를
     // stall하는 문제를 우회하기 위해, 마지막 keystroke로부터 selectModeIdleInterval 동안
     // 추가 입력이 없을 때 selectMode를 호출한다.
-    private var pendingSelectModeId: String?
+    private(set) var pendingSelectModeId: String?
     private var pendingSelectModeTask: DispatchWorkItem?
     private static let selectModeIdleInterval: TimeInterval = 0.6
 
@@ -697,7 +697,8 @@ class OngeulInputController: IMKInputController {
         return systemMode != mode
     }
 
-    private var currentBundleId: String?
+    /// 테스트가 activateServer 없이 세션의 앱을 지정할 수 있도록 internal로 둔다.
+    var currentBundleId: String?
 
     /// currentBundleId의 English Lock 상태 캐시.
     /// KeyEventTap 콜백에서 매 키 이벤트마다 isCurrentAppLocked()가 호출되어
@@ -761,7 +762,8 @@ class OngeulInputController: IMKInputController {
         let systemMode = Self.currentSystemInputMode()
         let effect = coordinator.activateApp(
             bundleId: bundleId,
-            systemMode: systemMode
+            systemMode: systemMode,
+            session: self
         )
         refreshLockCache()
         if let client = sender as? (any IMKTextInput) {
@@ -777,10 +779,16 @@ class OngeulInputController: IMKInputController {
         cancelSelectMode()
         let needsSelectMode = Self.needsSelectModeOnActivate(
             systemMode: systemMode, mode: coordinator.mode)
-        os_log("activateServer: %{public}@ tis=%{public}@ → mode=%{public}@ tisDirty=%d selectMode=%d",
+        os_log("activateServer: %{public}@ tis=%{public}@ → mode=%{public}@ tisDirty=%d selectMode=%d unsynced=%d",
                log: log, type: .default, bundleId, Self.modeName(systemMode),
-               Self.modeName(coordinator.mode), coordinator.tisDirty ? 1 : 0, needsSelectMode ? 1 : 0)
-        if needsSelectMode, let client = sender as? (any IMKTextInput) {
+               Self.modeName(coordinator.mode), coordinator.tisDirty ? 1 : 0, needsSelectMode ? 1 : 0,
+               effect.appliedUnsyncedMode ? 1 : 0)
+        if needsSelectMode, effect.appliedUnsyncedMode {
+            // 미반영 모드를 적용한 복귀다 (doc 36). 여기서 selectMode를 호출하면 10ms 안에 문서의
+            // 입력 소스 복원이 덮어쓰고, 복귀 직후의 키 전달이 약 0.5초 멈출 수 있다(측정).
+            // debounce 경로로 넘겨 입력이 idle일 때 한 번만 호출한다.
+            scheduleSelectMode(InputModeID.from(coordinator.mode))
+        } else if needsSelectMode, let client = sender as? (any IMKTextInput) {
             let modeId = InputModeID.from(coordinator.mode)
             client.selectMode(modeId)
         }
@@ -844,8 +852,7 @@ class OngeulInputController: IMKInputController {
         os_log("deactivateServer: %{public}@ tis=%{public}@ mode=%{public}@",
                log: log, type: .default, currentBundleId ?? "nil",
                Self.modeName(Self.currentSystemInputMode()), Self.modeName(coordinator.mode))
-        // 보류된 selectMode를 지금 호출 — 입력은 끝났으니 stall이 더 이상 의미 없다.
-        flushSelectMode()
+        keepPendingSelectModeAsUnsynced()
 
         // keyBuffer는 activateServer에서만 정리 (focus-steal 증거 보존)
 
@@ -1147,6 +1154,15 @@ class OngeulInputController: IMKInputController {
                log: log, type: .default, currentBundleId ?? "nil",
                Self.modeName(coordinator.mode), Self.modeName(targetMode))
 
+        // 미반영 모드를 적용한 직후의 setValue는 문서의 입력 소스 복원이 지정한 전환 전 모드다
+        // (doc 36). 따르지 않고 엔진 모드를 유지한다. TIS 반영은 debounce 경로에 맡긴다.
+        if case .keepEngine(let kept) = coordinator.decideExternalMode(targetMode, session: self) {
+            os_log("setValue(imim): unsynced kept engine (%{public}@ %{public}@)",
+                   log: log, type: .default, currentBundleId ?? "nil", Self.modeName(kept))
+            scheduleSelectMode(InputModeID.from(kept))
+            return
+        }
+
         // re-entrancy 방지: 이미 동일 모드면 무시.
         // 단 시스템이 엔진과 같은 모드를 알려 왔으므로 TIS 동기 관측이다 → dirty 청산 (doc 34).
         guard coordinator.mode != targetMode else {
@@ -1359,7 +1375,7 @@ class OngeulInputController: IMKInputController {
 
     /// 모드 변경 시 호출. 사용자 입력이 idle 상태가 될 때까지 selectMode를 지연한다.
     /// 같은 modeId로 연속 호출되면 타이머만 재시작; 다른 modeId면 보류 대상이 갱신된다.
-    private func scheduleSelectMode(_ modeId: String) {
+    func scheduleSelectMode(_ modeId: String) {
         pendingSelectModeId = modeId
         pendingSelectModeTask?.cancel()
         let task = DispatchWorkItem { [weak self] in
@@ -1370,17 +1386,30 @@ class OngeulInputController: IMKInputController {
             deadline: .now() + Self.selectModeIdleInterval, execute: task)
     }
 
+    /// deactivateServer에서 호출. 보류된 selectMode를 호출하지 않고 그 모드를 보관한다 (doc 36).
+    ///
+    /// 세션이 끝난 이유가 입력 소스 변경이면, 여기서 selectMode를 호출하는 순간 사용자가 방금
+    /// 고른 소스를 덮어쓴다(#39). 이 시점에는 앱 전환과 구분할 수 없다: TIS는 아직 Ongeul로
+    /// 읽히고 변경 알림은 1~55ms 뒤에 온다. 보관한 모드는 같은 앱의 activateServer가 다시
+    /// 오면 coordinator가 엔진에 적용한다.
+    ///
+    /// 모드는 coordinator.mode가 아니라 보류된 modeId에서 얻는다. 다음 앱의 activateServer가
+    /// 먼저 도착했으면 coordinator.mode는 이미 그 앱의 모드다.
+    ///
+    /// 테스트 호스트에서는 super.deactivateServer를 호출할 수 없어 이 부분만 분리했다.
+    func keepPendingSelectModeAsUnsynced() {
+        guard let modeId = pendingSelectModeId else { return }
+        cancelSelectMode()
+        guard let bundleId = currentBundleId, let mode = InputModeID.toMode(modeId) else { return }
+        coordinator.keepUnsyncedMode(mode, for: bundleId, session: self)
+        os_log("deactivateServer: unsynced kept (%{public}@ %{public}@)",
+               log: log, type: .default, bundleId, Self.modeName(mode))
+    }
+
     /// keyDown 진입 시 호출. 보류 중일 때만 타이머 재시작 (idle 카운트 리셋).
     private func bumpSelectModeIdle() {
         guard let modeId = pendingSelectModeId else { return }
         scheduleSelectMode(modeId)
-    }
-
-    /// 보류된 selectMode를 즉시 호출 (deactivateServer 등 stall이 더 이상 의미 없을 때).
-    private func flushSelectMode() {
-        guard pendingSelectModeTask != nil else { return }
-        pendingSelectModeTask?.cancel()
-        fireSelectMode()
     }
 
     /// 보류된 selectMode를 폐기 (외부 모드 변경, 새 client attach 등 stale 상황).
@@ -1405,6 +1434,8 @@ class OngeulInputController: IMKInputController {
             return
         }
         os_log("fireSelectMode: %{public}@", log: log, type: .default, modeId)
+        // TIS 반영이 끝나므로 이 앱의 미반영 모드는 더 필요 없다 (doc 36).
+        coordinator.unsyncedModeDidSync(session: self)
         client.selectMode(modeId)
     }
 

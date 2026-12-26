@@ -23,4 +23,7 @@ guard let bundleIdentifier = Bundle.main.bundleIdentifier else {
 
 let server = IMKServer(name: connectionName, bundleIdentifier: bundleIdentifier)
 
+// 입력 소스가 Ongeul을 벗어나면 미반영 모드와 tisDirty를 정리한다 (doc 36).
+InputSourceChangeObserver.shared.start()
+
 NSApplication.shared.run()

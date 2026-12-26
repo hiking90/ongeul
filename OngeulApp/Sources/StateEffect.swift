@@ -7,6 +7,9 @@ struct StateEffect {
     var modeChanged: Bool = false
     /// Lock 오버레이 동작
     var lockOverlay: LockOverlayAction? = nil
+    /// activateApp이 미반영 모드를 적용했다 (doc 36). 컨트롤러는 selectMode를 즉시 호출하지
+    /// 않고 debounce 경로로 넘긴다.
+    var appliedUnsyncedMode: Bool = false
 
     enum LockOverlayAction {
         case show(locked: Bool)

@@ -7,8 +7,13 @@ private let log = OSLog(subsystem: "io.github.hiking90.inputmethod.Ongeul", cate
 final class InputStateCoordinator: FocusStealModeController {
     private let engine = HangulEngine()
     private let perAppStore = PerAppModeStore()
-    private let lockStore = EnglishLockStore()
+    private let lockStore: EnglishLockStore
     private(set) var activeAppBundleId: String?
+
+    /// 테스트는 격리된 `EnglishLockStore`를 주입한다.
+    init(lockStore: EnglishLockStore = EnglishLockStore()) {
+        self.lockStore = lockStore
+    }
 
     /// TIS dirty 플래그 (doc 34): 엔진 모드가 바뀌었지만 TIS(selectMode)에 아직 반영되지
     /// 않았을 수 있는 상태. dirty 동안 activateApp의 "TIS 우선" 규칙을 스킵해, clientless
@@ -17,12 +22,39 @@ final class InputStateCoordinator: FocusStealModeController {
     /// 관측되면 청산된 것으로 보고 내린다.
     private(set) var tisDirty = false
 
+    /// 미반영 모드 (doc 36): 사용자가 전환했지만 selectMode가 호출되기 전에 세션이 끝난 앱의 모드.
+    /// deactivateServer는 세션이 끝난 이유(앱 전환 / 입력 소스 변경)를 알 수 없어 selectMode를
+    /// 호출하지 않고 여기에 보관한다. 같은 앱이 다시 활성화되면 이 모드를 엔진에 적용하고,
+    /// 뒤따르는 setValue(문서의 입력 소스 복원)가 전환 전 모드를 지정해도 따르지 않는다.
+    private struct UnsyncedMode {
+        let mode: InputMode
+        /// 처음 activateApp에 적용된 시각. nil이면 아직 적용되지 않았다.
+        var appliedAt: Date?
+    }
+    private var unsyncedModes: [String: UnsyncedMode] = [:]
+
+    /// 미반영 모드를 적용한 뒤 setValue의 지정을 따르지 않는 시간. 문서의 입력 소스 복원은
+    /// 복귀 후 30ms 안에 setValue를 1~5회 보낸다(측정). 이 시간이 지난 setValue는 사용자가
+    /// 메뉴 막대에서 모드를 바꾼 것일 수 있으므로 따른다.
+    static let unsyncedWindow: TimeInterval = 1.0
+
     // MARK: - Read-only
 
     var mode: InputMode { engine.getMode() }
 
     /// FocusStealModeController 채택. `mode`의 alias.
     var currentMode: InputMode { engine.getMode() }
+
+    /// 보관 중인 미반영 모드. 로그와 테스트용.
+    func unsyncedMode(for bundleId: String?) -> InputMode? {
+        guard let bundleId else { return nil }
+        return unsyncedModes[bundleId]?.mode
+    }
+
+    /// 앱별로 저장된 모드. 테스트용.
+    func savedAppMode(for bundleId: String) -> InputMode? {
+        perAppStore.savedMode(for: bundleId)
+    }
 
     func isLocked(_ bundleId: String?) -> Bool {
         guard let bundleId else { return false }
@@ -93,7 +125,7 @@ final class InputStateCoordinator: FocusStealModeController {
     /// `systemMode`: 현재 macOS TIS가 가리키는 Ongeul 모드 (있다면). 메뉴바에서 사용자가
     /// 직접 전환한 경우 TIS와 엔진 모드가 다르므로, 이때는 TIS를 우선하여 per-app 기본값이
     /// 사용자 선택을 덮어쓰지 않도록 한다.
-    func activateApp(bundleId: String, systemMode: InputMode? = nil) -> StateEffect {
+    func activateApp(bundleId: String, systemMode: InputMode? = nil, now: Date = Date()) -> StateEffect {
         let isAppSwitch = (bundleId != activeAppBundleId)
         defer { activeAppBundleId = bundleId }
 
@@ -104,6 +136,7 @@ final class InputStateCoordinator: FocusStealModeController {
 
         // English Lock 우선
         if lockStore.isLocked(bundleId) {
+            unsyncedModes[bundleId] = nil  // 잠긴 앱의 모드는 항상 영문이다 (doc 36)
             setMode(.english)
             if systemMode == .english { tisDirty = false }  // TIS 동기 관측 (doc 34)
             return StateEffect(
@@ -111,7 +144,21 @@ final class InputStateCoordinator: FocusStealModeController {
             )
         }
 
+        // 미반영 모드 (doc 36). 이미 한 번 적용했고 window가 지났으면 버린다. 다시 적용하면
+        // 그 사이에 일어난 모드 변경(메뉴 막대 등)을 되돌린다.
+        var unsynced: InputMode?
+        if var entry = unsyncedModes[bundleId] {
+            if let appliedAt = entry.appliedAt, now.timeIntervalSince(appliedAt) >= Self.unsyncedWindow {
+                unsyncedModes[bundleId] = nil
+            } else {
+                if entry.appliedAt == nil { entry.appliedAt = now }
+                unsyncedModes[bundleId] = entry
+                unsynced = entry.mode
+            }
+        }
+
         // 모드 결정 우선순위:
+        // 0. 미반영 모드 (doc 36) → 세션이 끝나기 전에 사용자가 전환한 모드.
         // 1. systemMode가 현재 엔진 모드와 다르면 → 사용자가 메뉴바에서 직접 전환. TIS 우선.
         //    단 tisDirty 동안은 스킵 (doc 34): 엔진이 flip됐지만 selectMode가 아직 TIS에
         //    반영되지 않은 상태라, 이 mismatch는 사용자 행위가 아니다. 스킵하지 않으면
@@ -120,7 +167,9 @@ final class InputStateCoordinator: FocusStealModeController {
         // 3. systemMode (fallback) → 최초 활성화 시 TIS 따름.
         // 4. .english (최종 기본값).
         let mode: InputMode
-        if !tisDirty, let systemMode, systemMode != engine.getMode() {
+        if let unsynced {
+            mode = unsynced
+        } else if !tisDirty, let systemMode, systemMode != engine.getMode() {
             mode = systemMode
         } else if let stored = perAppStore.savedMode(for: bundleId) {
             mode = stored
@@ -138,7 +187,13 @@ final class InputStateCoordinator: FocusStealModeController {
         setMode(mode)
         // TIS가 최종 결정 모드와 일치하면 동기화 관측 → dirty 청산 (doc 34).
         // rule 1로 TIS를 채택한 경우도 여기서 자연히 청산된다.
-        if systemMode == mode { tisDirty = false }
+        if systemMode == mode {
+            tisDirty = false
+        } else if unsynced != nil {
+            // 엔진을 미반영 모드로 유지했고 TIS는 아직 다르다. setMode는 모드가 실제로 바뀔 때만
+            // dirty를 세우므로 여기서 직접 세운다.
+            tisDirty = true
+        }
         perAppStore.saveMode(mode, for: bundleId)
 
         // 앱 전환 시 이전 앱과 모드가 다르면 아이콘 동기화
@@ -150,7 +205,8 @@ final class InputStateCoordinator: FocusStealModeController {
         return StateEffect(
             processResult: flushResult,
             modeChanged: modeChanged,
-            lockOverlay: isAppSwitch ? .hide : nil
+            lockOverlay: isAppSwitch ? .hide : nil,
+            appliedUnsyncedMode: unsynced != nil
         )
     }
 
@@ -160,7 +216,10 @@ final class InputStateCoordinator: FocusStealModeController {
 
         let result = toggleEngineMode()
         let newMode = engine.getMode()
-        if let bundleId { perAppStore.saveMode(newMode, for: bundleId) }
+        if let bundleId {
+            perAppStore.saveMode(newMode, for: bundleId)
+            unsyncedModes[bundleId] = nil  // 새 전환이 미반영 모드를 대체한다 (doc 36)
+        }
 
         return StateEffect(processResult: result, modeChanged: true)
     }
@@ -179,12 +238,16 @@ final class InputStateCoordinator: FocusStealModeController {
         // 한글 → 영문 전환 시 조합 중인 한글 flush
         let flushResult = (engine.getMode() == .korean && newMode != .korean) ? engine.flush() : nil
         setMode(newMode, syncCapsLock: false)
-        if let bundleId { perAppStore.saveMode(newMode, for: bundleId) }
+        if let bundleId {
+            perAppStore.saveMode(newMode, for: bundleId)
+            unsyncedModes[bundleId] = nil
+        }
         return StateEffect(processResult: flushResult, modeChanged: true)
     }
 
     /// English Lock 토글
     func toggleLock(for bundleId: String) -> StateEffect {
+        unsyncedModes[bundleId] = nil
         if lockStore.isLocked(bundleId) {
             // 해제: 저장된 이전 모드 복원 + detector 리셋
             let previousMode = lockStore.removeLock(for: bundleId) ?? .korean
@@ -218,6 +281,62 @@ final class InputStateCoordinator: FocusStealModeController {
         tisDirty = false
     }
 
+    // MARK: - 미반영 모드 (doc 36)
+
+    /// deactivateServer: selectMode가 보류된 채 세션이 끝났다. 보류된 모드를 보관한다.
+    ///
+    /// `mode`는 보류된 modeId에서 얻은 값이어야 한다. 다음 앱의 activateServer가 이
+    /// deactivateServer보다 먼저 도착하면 `self.mode`는 이미 다음 앱의 모드다.
+    func keepUnsyncedMode(_ mode: InputMode, for bundleId: String) {
+        guard !lockStore.isLocked(bundleId) else { return }
+        unsyncedModes[bundleId] = UnsyncedMode(mode: mode, appliedAt: nil)
+    }
+
+    enum ExternalModeDecision: Equatable {
+        /// 시스템이 지정한 모드를 따른다 (기존 동작).
+        case follow
+        /// 엔진을 미반영 모드로 유지한다. 호출자는 selectMode를 debounce 경로로 넘긴다.
+        case keepEngine(InputMode)
+    }
+
+    /// setValue: 시스템이 지정한 모드를 따를지 판정한다.
+    ///
+    /// 미반영 모드를 적용한 뒤 window 안에 다른 모드가 지정되면 문서의 입력 소스 복원으로 보고
+    /// 따르지 않는다. 복원은 setValue를 여러 번 보내므로 window 동안 미반영 모드를 지우지 않는다.
+    func decideExternalMode(
+        _ target: InputMode, for bundleId: String?, now: Date = Date()
+    ) -> ExternalModeDecision {
+        guard let bundleId, let entry = unsyncedModes[bundleId] else { return .follow }
+        // 아직 activateApp에 적용되지 않았다. 이 setValue는 그 앱의 복귀와 무관하다.
+        guard let appliedAt = entry.appliedAt else { return .follow }
+        guard now.timeIntervalSince(appliedAt) < Self.unsyncedWindow else {
+            unsyncedModes[bundleId] = nil
+            return .follow
+        }
+        guard target != entry.mode else { return .follow }
+        if engine.getMode() != entry.mode { setMode(entry.mode) }
+        tisDirty = true
+        return .keepEngine(entry.mode)
+    }
+
+    /// debounce된 selectMode가 호출됐다. TIS 반영이 끝났으므로 미반영 모드를 지운다.
+    func unsyncedModeDidSync(for bundleId: String?) {
+        guard let bundleId else { return }
+        unsyncedModes[bundleId] = nil
+    }
+
+    /// TIS 변경 알림에서 현재 입력 소스가 Ongeul이 아닐 때 호출한다.
+    ///
+    /// 맨 앞 앱이 마지막으로 활성화된 앱과 같으면 사용자가 그 앱에서 입력 소스를 바꾼 것이다.
+    /// 그 앱의 미반영 모드를 버리고 dirty를 내린다. 엔진이 전환한 모드를 반영할 대상이 없다.
+    /// 맨 앞 앱이 다르면 앱 전환이다(옮겨 간 앱의 문서가 다른 입력 소스를 쓴다). 떠난 앱의
+    /// 미반영 모드는 복귀 때 써야 하므로 그대로 둔다.
+    func inputSourceLeftOngeul(frontmostBundleId: String?) {
+        guard let frontmostBundleId, frontmostBundleId == activeAppBundleId else { return }
+        unsyncedModes[frontmostBundleId] = nil
+        tisDirty = false
+    }
+
     /// 시스템 발 모드 변경 (setValue:forTag:client: 경유).
     /// UI/아이콘은 이미 시스템이 변경했으므로 내부 상태만 동기화.
     /// flush 결과를 반환하여 호출자가 client에 적용할 수 있도록 한다.
@@ -233,7 +352,10 @@ final class InputStateCoordinator: FocusStealModeController {
     func escapeToEnglish(for bundleId: String?, enabled: Bool) -> StateEffect? {
         guard enabled, engine.getMode() == .korean else { return nil }
         setMode(.english)
-        if let bundleId { perAppStore.saveMode(.english, for: bundleId) }
+        if let bundleId {
+            perAppStore.saveMode(.english, for: bundleId)
+            unsyncedModes[bundleId] = nil
+        }
         return StateEffect(modeChanged: true)
     }
 
@@ -251,8 +373,12 @@ final class InputStateCoordinator: FocusStealModeController {
     }
 
     /// 비활성화: 모드 저장 + flush. 호출자가 Chromium 여부에 따라 적용 결정.
+    ///
+    /// 다음 앱의 activateServer가 먼저 도착한 경우(`bundleId != activeAppBundleId`)에는 모드를
+    /// 저장하지 않는다. 그 시점의 엔진 모드는 다음 앱의 것이다. 떠나는 앱의 모드는 전환 시점에
+    /// 이미 저장됐다 (doc 36).
     func deactivate(for bundleId: String?) -> ProcessResult {
-        if let bundleId {
+        if let bundleId, bundleId == activeAppBundleId {
             perAppStore.saveMode(engine.getMode(), for: bundleId)
         }
         return engine.flush()

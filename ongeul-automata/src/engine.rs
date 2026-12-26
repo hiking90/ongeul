@@ -41,6 +41,29 @@ impl EngineState {
         Ok(())
     }
 
+    /// 입력 모드를 설정한다.
+    ///
+    /// 한→영 전환 시 잔여 조합을 flush하고 그 결과(committed)는 버린다.
+    /// committed를 client에 적용할 책임은 호출자에게 있다 (`HangulEngine::set_mode` 계약 참조).
+    pub fn set_mode(&mut self, mode: InputMode) {
+        if self.mode == InputMode::Korean && mode == InputMode::English {
+            let _ = self.flush();
+        }
+        self.mode = mode;
+    }
+
+    /// 입력 모드를 토글한다. 한→영이면 flush 결과를, 영→한이면 빈 handled 결과를 반환한다.
+    pub fn toggle_mode(&mut self) -> AutomataResult {
+        if self.mode == InputMode::Korean {
+            let result = self.flush();
+            self.mode = InputMode::English;
+            result
+        } else {
+            self.mode = InputMode::Korean;
+            AutomataResult::handled(None, None)
+        }
+    }
+
     /// 키 레이블을 처리한다.
     pub fn process_key(&mut self, key: &str) -> AutomataResult {
         // 영문 모드: 키를 그대로 committed로 반환 (단독 입력 소스 전략)
@@ -99,10 +122,5 @@ impl EngineState {
             // flush하고 결과를 버린다
             let _ = a.flush();
         }
-    }
-
-    /// 현재 조합 중인 텍스트
-    pub fn composing_text(&self) -> Option<String> {
-        self.automata.as_ref().and_then(|a| a.composing_text())
     }
 }

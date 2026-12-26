@@ -138,11 +138,9 @@ impl HangulEngine {
     /// 모든 한→영 경로는 이 계약을 지켜 set_mode 이전에 flush 결과를 적용한다.
     pub fn set_mode(&self, mode: InputMode) {
         let mut state = self.lock_state();
-        if state.mode == engine::InputMode::Korean && mode == InputMode::English {
-            // 한→영 전환 시 잔여 조합을 폐기한다 (committed는 호출자가 별도 flush로 이미 적용했어야 함 — 위 계약 참조).
-            let _ = state.flush();
-        }
-        state.mode = mode.into();
+        // 한→영 전환 시 EngineState::set_mode가 잔여 조합을 폐기한다
+        // (committed는 호출자가 별도 flush로 이미 적용했어야 함 — 위 계약 참조).
+        state.set_mode(mode.into());
     }
 
     /// 현재 입력 모드를 반환한다.
@@ -154,18 +152,7 @@ impl HangulEngine {
     /// 입력 모드를 토글한다. flush 결과를 포함한 ProcessResult를 반환한다.
     pub fn toggle_mode(&self) -> ProcessResult {
         let mut state = self.lock_state();
-        if state.mode == engine::InputMode::Korean {
-            let result = state.flush();
-            state.mode = engine::InputMode::English;
-            result.into()
-        } else {
-            state.mode = engine::InputMode::Korean;
-            ProcessResult {
-                committed: None,
-                composing: None,
-                handled: true,
-            }
-        }
+        state.toggle_mode().into()
     }
 
     /// 키 레이블을 처리한다. (예: "q", "Q", "k")

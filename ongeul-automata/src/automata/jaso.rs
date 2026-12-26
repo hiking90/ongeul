@@ -48,14 +48,42 @@ impl JasoAutomata {
         text
     }
 
+    /// 종성 인덱스를 호환 자모로 바꿔 `text` 뒤에 붙인다. 변환 실패 시 아무것도 붙이지 않는다.
+    fn push_jongseong(text: &mut String, t_idx: u32) {
+        if let Some(ch) = unicode::jongseong_to_compat(t_idx) {
+            text.push(ch);
+        }
+    }
+
+    /// 현재 조합을 확정하고, 음절에 들어가지 못한 종성 `t_idx`를 호환 자모로 뒤에 붙여 반환한다.
+    fn commit_with_jongseong(&mut self, t_idx: u32) -> String {
+        let mut committed = self.commit_current().unwrap_or_default();
+        Self::push_jongseong(&mut committed, t_idx);
+        committed
+    }
+
+    /// 새 초성으로 Choseong 상태를 시작한다. `committed`는 호출자가 직전에 확정한 텍스트.
+    fn start_choseong(&mut self, committed: Option<String>, l_idx: u32) -> AutomataResult {
+        self.buffer.choseong = Some(l_idx);
+        self.buffer.state = AutomataState::Choseong;
+        AutomataResult::handled(committed, self.buffer.to_string())
+    }
+
+    /// 새 중성으로 Jungseong 상태를 시작한다. `committed`는 호출자가 직전에 확정한 텍스트.
+    fn start_jungseong(&mut self, committed: Option<String>, v_idx: u32) -> AutomataResult {
+        self.buffer.jungseong = Some(v_idx);
+        self.buffer.state = AutomataState::Jungseong;
+        AutomataResult::handled(committed, self.buffer.to_string())
+    }
+
     /// 자모의 위치(초/중/종)를 분류한다.
     fn classify(ch: char) -> JasoClass {
-        if unicode::is_choseong(ch) {
-            JasoClass::Choseong(ch as u32 - unicode::L_BASE)
-        } else if unicode::is_jungseong(ch) {
-            JasoClass::Jungseong(ch as u32 - unicode::V_BASE)
-        } else if unicode::is_jongseong(ch) {
-            JasoClass::Jongseong(ch as u32 - unicode::T_BASE)
+        if let Some(l_idx) = unicode::choseong_to_index(ch) {
+            JasoClass::Choseong(l_idx)
+        } else if let Some(v_idx) = unicode::jungseong_to_index(ch) {
+            JasoClass::Jungseong(v_idx)
+        } else if let Some(t_idx) = unicode::jongseong_to_index(ch) {
+            JasoClass::Jongseong(t_idx)
         } else {
             JasoClass::Unknown
         }
@@ -91,37 +119,25 @@ impl Automata for JasoAutomata {
 
         match class {
             JasoClass::Unknown => {
-                if self.buffer.state != AutomataState::Empty || self.pending_jongseong.is_some() {
-                    let pending = self.pending_jongseong.take();
-                    let mut committed = self.commit_current().unwrap_or_default();
-                    if let Some(t) = pending
-                        && let Some(ch) = unicode::jongseong_to_compat(t)
-                    {
-                        committed.push(ch);
-                    }
-                    return AutomataResult::handled(Some(committed), None);
+                // 자모가 아닌 입력 → 조합(또는 보류 종성)이 있으면 flush와 같은 방식으로 확정,
+                // 없으면 처리하지 않고 패스스루
+                if self.buffer.state == AutomataState::Empty && self.pending_jongseong.is_none() {
+                    return AutomataResult::not_handled();
                 }
-                AutomataResult::not_handled()
+                self.flush()
             }
             JasoClass::Choseong(l_idx) => {
                 // 모아주기: pending 종성 포기 → 현재 초성+종성 모두 확정, 새 초성
                 if let Some(pending_t) = self.pending_jongseong.take() {
-                    let mut committed = self.commit_current().unwrap_or_default();
-                    if let Some(ch) = unicode::jongseong_to_compat(pending_t) {
-                        committed.push(ch);
-                    }
-                    self.buffer.choseong = Some(l_idx);
-                    self.buffer.state = AutomataState::Choseong;
-                    return AutomataResult::handled(Some(committed), self.buffer.to_string());
+                    let committed = self.commit_with_jongseong(pending_t);
+                    return self.start_choseong(Some(committed), l_idx);
                 }
 
                 if let Some(current_l) = self.buffer.choseong {
                     // 중성이 이미 있으면 음절 진행 중 → 확정 + 새 초성
                     if self.buffer.jungseong.is_some() {
                         let committed = self.commit_current();
-                        self.buffer.choseong = Some(l_idx);
-                        self.buffer.state = AutomataState::Choseong;
-                        return AutomataResult::handled(committed, self.buffer.to_string());
+                        return self.start_choseong(committed, l_idx);
                     }
                     // 초성만 있음 → 쌍자음 조합 시도
                     let (Some(current_ch), Some(new_ch)) =
@@ -129,9 +145,7 @@ impl Automata for JasoAutomata {
                     else {
                         // 변환 실패 → 쌍자음 조합 불가로 간주
                         let committed = self.commit_current();
-                        self.buffer.choseong = Some(l_idx);
-                        self.buffer.state = AutomataState::Choseong;
-                        return AutomataResult::handled(committed, self.buffer.to_string());
+                        return self.start_choseong(committed, l_idx);
                     };
                     if let Some(combined) = layout.combine(current_ch, new_ch)
                         && let Some(combined_idx) = unicode::choseong_to_index(combined)
@@ -142,9 +156,7 @@ impl Automata for JasoAutomata {
                     }
                     // 쌍자음 불가 → 확정 + 새 초성
                     let committed = self.commit_current();
-                    self.buffer.choseong = Some(l_idx);
-                    self.buffer.state = AutomataState::Choseong;
-                    AutomataResult::handled(committed, self.buffer.to_string())
+                    self.start_choseong(committed, l_idx)
                 } else {
                     // 모아주기: 중성이 이미 있으면 초성 삽입 → Jungseong 상태
                     self.buffer.choseong = Some(l_idx);
@@ -172,9 +184,7 @@ impl Automata for JasoAutomata {
                     else {
                         // 변환 실패 → 겹모음 조합 불가로 간주
                         let committed = self.commit_current();
-                        self.buffer.jungseong = Some(v_idx);
-                        self.buffer.state = AutomataState::Jungseong;
-                        return AutomataResult::handled(committed, self.buffer.to_string());
+                        return self.start_jungseong(committed, v_idx);
                     };
                     if let Some(combined) = layout.combine(current_ch, new_ch)
                         && let Some(combined_idx) = unicode::jungseong_to_index(combined)
@@ -186,13 +196,9 @@ impl Automata for JasoAutomata {
                     }
                     // 겹모음 불가 → 확정 + 새 조합
                     let committed = self.commit_current();
-                    self.buffer.jungseong = Some(v_idx);
-                    self.buffer.state = AutomataState::Jungseong;
-                    AutomataResult::handled(committed, self.buffer.to_string())
+                    self.start_jungseong(committed, v_idx)
                 } else {
-                    self.buffer.jungseong = Some(v_idx);
-                    self.buffer.state = AutomataState::Jungseong;
-                    AutomataResult::handled(None, self.buffer.to_string())
+                    self.start_jungseong(None, v_idx)
                 }
             }
             JasoClass::Jongseong(t_idx) => {
@@ -200,13 +206,8 @@ impl Automata for JasoAutomata {
                 if self.buffer.choseong.is_some() && self.buffer.jungseong.is_none() {
                     if let Some(pending_t) = self.pending_jongseong.take() {
                         // 이미 pending 있음 → 포기: 초성+pending 확정, 새 종성도 확정
-                        let mut committed = self.commit_current().unwrap_or_default();
-                        if let Some(ch) = unicode::jongseong_to_compat(pending_t) {
-                            committed.push(ch);
-                        }
-                        if let Some(ch) = unicode::jongseong_to_compat(t_idx) {
-                            committed.push(ch);
-                        }
+                        let mut committed = self.commit_with_jongseong(pending_t);
+                        Self::push_jongseong(&mut committed, t_idx);
                         return AutomataResult::handled(Some(committed), None);
                     }
                     self.pending_jongseong = Some(t_idx);
@@ -220,9 +221,7 @@ impl Automata for JasoAutomata {
                     } else {
                         String::new()
                     };
-                    if let Some(ch) = unicode::jongseong_to_compat(t_idx) {
-                        committed.push(ch);
-                    }
+                    Self::push_jongseong(&mut committed, t_idx);
                     return AutomataResult::handled(Some(committed), None);
                 }
 
@@ -232,10 +231,7 @@ impl Automata for JasoAutomata {
                         (Self::t_char(current_t), Self::t_char(t_idx))
                     else {
                         // 변환 실패 → 겹종성 조합 불가로 간주
-                        let mut committed = self.commit_current().unwrap_or_default();
-                        if let Some(ch) = unicode::jongseong_to_compat(t_idx) {
-                            committed.push(ch);
-                        }
+                        let committed = self.commit_with_jongseong(t_idx);
                         return AutomataResult::handled(Some(committed), None);
                     };
                     if let Some(combined) = layout.combine(current_ch, new_ch)
@@ -247,10 +243,7 @@ impl Automata for JasoAutomata {
                         return AutomataResult::handled(None, self.buffer.to_string());
                     }
                     // 겹종성 불가 → 현재 음절 + 독립 종성 모두 즉시 확정
-                    let mut committed = self.commit_current().unwrap_or_default();
-                    if let Some(ch) = unicode::jongseong_to_compat(t_idx) {
-                        committed.push(ch);
-                    }
+                    let committed = self.commit_with_jongseong(t_idx);
                     AutomataResult::handled(Some(committed), None)
                 } else {
                     self.buffer.jongseong = Some(t_idx);
@@ -337,17 +330,11 @@ impl Automata for JasoAutomata {
         if self.buffer.state == AutomataState::Empty && pending.is_none() {
             return AutomataResult::handled(None, None);
         }
-        let mut committed = self.commit_current().unwrap_or_default();
-        if let Some(t) = pending
-            && let Some(ch) = unicode::jongseong_to_compat(t)
-        {
-            committed.push(ch);
-        }
+        let committed = match pending {
+            Some(t) => self.commit_with_jongseong(t),
+            None => self.commit_current().unwrap_or_default(),
+        };
         AutomataResult::handled(Some(committed), None)
-    }
-
-    fn composing_text(&self) -> Option<String> {
-        self.buffer.to_string()
     }
 
     fn state(&self) -> AutomataState {

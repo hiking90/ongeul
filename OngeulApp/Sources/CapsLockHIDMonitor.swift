@@ -165,9 +165,7 @@ final class CapsLockHIDMonitor {
         isKeyDown = false
         pressTriggeredLockTransition = false
         modeBeforeRealLock = nil
-        if mode != .cgEventTapAuthority {
-            mode = .cgEventTapAuthority
-        }
+        mode = .cgEventTapAuthority
         os_log("stop: done", log: log, type: .info)
     }
 

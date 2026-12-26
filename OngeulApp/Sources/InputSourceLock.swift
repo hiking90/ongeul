@@ -4,15 +4,26 @@ import os.log
 
 private let log = OSLog(subsystem: "io.github.hiking90.inputmethod.Ongeul", category: "inputSourceLock")
 
+extension TISInputSource {
+    private func stringProperty(_ key: CFString) -> String {
+        unsafeBitCast(TISGetInputSourceProperty(self, key), to: CFString.self) as String
+    }
+
+    /// `kTISPropertyInputSourceID`. 예: `com.apple.keylayout.ABC`.
+    var inputSourceID: String { stringProperty(kTISPropertyInputSourceID) }
+
+    /// `kTISPropertyInputSourceType`. 예: `kTISTypeKeyboardLayout`.
+    var inputSourceType: String { stringProperty(kTISPropertyInputSourceType) }
+}
+
+extension Notification.Name {
+    /// 선택된 키보드 입력 소스가 바뀔 때 시스템이 보내는 distributed notification.
+    static let selectedKeyboardInputSourceChanged =
+        Notification.Name("com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged")
+}
+
 final class InputSourceLock: NSObject {
     static let shared = InputSourceLock()
-
-    private static let ongeulKoreanId = "io.github.hiking90.inputmethod.Ongeul"
-    private static let ongeulEnglishId = "io.github.hiking90.inputmethod.Ongeul.English"
-    private static let ongeulInputSourceIds: Set<String> = [
-        ongeulKoreanId,
-        ongeulEnglishId,
-    ]
 
     private var isObserving = false
     /// 복귀 대상 입력 소스. 사용자가 한쪽만 enable해도 동작하도록 동적으로 선택.
@@ -55,7 +66,7 @@ final class InputSourceLock: NSObject {
         DistributedNotificationCenter.default().addObserver(
             self,
             selector: #selector(inputSourceChanged),
-            name: .init("com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged"),
+            name: .selectedKeyboardInputSourceChanged,
             object: nil
         )
         // Sleep/Wake, 화면 잠금 해제 감시
@@ -100,7 +111,7 @@ final class InputSourceLock: NSObject {
 
         DistributedNotificationCenter.default().removeObserver(
             self,
-            name: .init("com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged"),
+            name: .selectedKeyboardInputSourceChanged,
             object: nil
         )
         os_log("InputSourceLock: stopped", log: log, type: .default)
@@ -135,31 +146,15 @@ final class InputSourceLock: NSObject {
         }
 
         // English를 우선 탐색, 없으면 첫 번째 enabled 소스 (Korean)
-        let english = sources.first { src in
-            let id = unsafeBitCast(
-                TISGetInputSourceProperty(src, kTISPropertyInputSourceID),
-                to: CFString.self
-            ) as String
-            return id == Self.ongeulEnglishId
-        }
+        let english = sources.first { $0.inputSourceID == InputModeID.english }
 
         let chosen = english ?? sources.first
         cachedInputSource = chosen
         if let chosen {
-            let id = unsafeBitCast(
-                TISGetInputSourceProperty(chosen, kTISPropertyInputSourceID),
-                to: CFString.self
-            ) as String
-            os_log("InputSourceLock: cache refreshed → %{public}@", log: log, type: .default, id)
+            os_log("InputSourceLock: cache refreshed → %{public}@",
+                   log: log, type: .default, chosen.inputSourceID)
         }
         return chosen
-    }
-
-    /// 현재 입력 소스를 확인하고, Ongeul이 아닌 keyboard layout이면 복귀한다.
-    /// notification, wake, unlock, activateServer 등 다양한 경로에서 호출.
-    /// activateServer 경로는 호출한 세션 자신이 activeController이므로 deactivate를 기다리지 않는다.
-    func verifyAndRecover(source: String = "notification") {
-        verifyAndRecover(source: source, waitsForDeactivate: source != "activateServer")
     }
 
     /// OngeulInputController.deactivateServer 끝에서 호출. 복귀가 deactivate를 기다리는 중이면
@@ -173,7 +168,12 @@ final class InputSourceLock: NSObject {
         }
     }
 
-    private func verifyAndRecover(source: String, waitsForDeactivate: Bool) {
+    /// 현재 입력 소스를 확인하고, Ongeul이 아닌 keyboard layout이면 복귀한다.
+    /// notification, wake, unlock, activateServer 등 다양한 경로에서 호출.
+    ///
+    /// `waitsForDeactivate`: 활성 세션이 있으면 그 세션의 deactivateServer까지 복귀를 미룬다.
+    /// activateServer 경로는 호출한 세션 자신이 activeController이므로 false를 넘긴다.
+    func verifyAndRecover(source: String, waitsForDeactivate: Bool = true) {
         guard isObserving else { return }
 
         // 디바운스: 짧은 시간 내 반복 전환 방지.
@@ -203,20 +203,13 @@ final class InputSourceLock: NSObject {
 
         guard let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else { return }
 
-        let currentId = unsafeBitCast(
-            TISGetInputSourceProperty(current, kTISPropertyInputSourceID),
-            to: CFString.self
-        ) as String
+        let currentId = current.inputSourceID
 
         // 이미 Ongeul이면 무시 (자기 자신의 TISSelectInputSource 호출에 의한 재진입 방지)
-        if Self.ongeulInputSourceIds.contains(currentId) { return }
+        if InputModeID.toMode(currentId) != nil { return }
 
         // ABC 등 keyboard layout만 차단, 다른 IME(일본어, 중국어 등)는 허용
-        let sourceType = unsafeBitCast(
-            TISGetInputSourceProperty(current, kTISPropertyInputSourceType),
-            to: CFString.self
-        ) as String
-        if sourceType != kTISTypeKeyboardLayout as String {
+        if current.inputSourceType != kTISTypeKeyboardLayout as String {
             os_log("InputSourceLock: skip — non-keyboard-layout: %{public}@ (via %{public}@)",
                    log: log, type: .info, currentId, source)
             return
@@ -278,12 +271,8 @@ final class InputSourceLock: NSObject {
                        log: log, type: .default, retryErr, source)
             }
         } else {
-            let targetId = unsafeBitCast(
-                TISGetInputSourceProperty(ongeul, kTISPropertyInputSourceID),
-                to: CFString.self
-            ) as String
             os_log("InputSourceLock: switched back from %{public}@ to %{public}@ (via %{public}@)",
-                   log: log, type: .default, currentId, targetId, source)
+                   log: log, type: .default, currentId, ongeul.inputSourceID, source)
         }
     }
 

@@ -111,6 +111,21 @@ final class InputStateCoordinator: FocusStealModeController {
         // 정상 상태에서 "메뉴바 직접 전환" 감지(activateApp 우선순위 1)가 영구 무력화된다.
         if engine.getMode() != mode { tisDirty = true }
         engine.setMode(mode: mode)
+        syncModeMirrors(mode, syncCapsLock: syncCapsLock)
+    }
+
+    /// `engine.toggleMode()` 직접 호출 경로(다른 전환 키, IMK fallback, HID 짧은 탭 등).
+    /// setMode를 거치지 않으므로 여기서도 `syncModeMirrors`를 호출한다.
+    private func toggleEngineMode() -> ProcessResult {
+        let result = engine.toggleMode()
+        tisDirty = true  // toggle은 항상 모드 변경
+        syncModeMirrors(engine.getMode(), syncCapsLock: true)
+        return result
+    }
+
+    /// 엔진 모드를 따라가는 두 값을 맞춘다: KeyEventTap이 참조하는 모드와 CapsLock LED.
+    /// LED는 CGEventTap 폴백 모드에서만 맞춘다. 규칙은 `setMode`의 주석에 있다.
+    private func syncModeMirrors(_ mode: InputMode, syncCapsLock: Bool) {
         KeyEventTap.currentInputMode = mode
         if syncCapsLock
             && KeyEventTap.toggleKey == .capsLock
@@ -119,19 +134,11 @@ final class InputStateCoordinator: FocusStealModeController {
         }
     }
 
-    /// `engine.toggleMode()` 직접 호출 경로(다른 전환 키, IMK fallback, HID 짧은 탭 등).
-    /// setMode를 거치지 않으므로 KeyEventTap·CapsLock LED 동기화를 직접 수행.
-    /// LED 동기화 규칙은 `setMode`와 동일 — HID 모드에선 LED를 건드리지 않음.
-    private func toggleEngineMode() -> ProcessResult {
-        let result = engine.toggleMode()
-        let mode = engine.getMode()
-        tisDirty = true  // toggle은 항상 모드 변경
-        KeyEventTap.currentInputMode = mode
-        if KeyEventTap.toggleKey == .capsLock
-            && CapsLockHIDMonitor.shared.mode == .cgEventTapAuthority {
-            CapsLockSync.setState(mode == .korean)
-        }
-        return result
+    /// 사용자가 모드를 바꾼 뒤의 공통 처리: 앱별 모드를 저장하고, 활성 session의 미반영
+    /// 모드를 지운다. 새 전환이 미반영 모드를 대체한다 (doc 36).
+    private func recordUserModeChange(for bundleId: String?) {
+        if let bundleId { perAppStore.saveMode(engine.getMode(), for: bundleId) }
+        clearUnsyncedMode(for: activeSession)
     }
 
     // MARK: - Layout loading
@@ -246,12 +253,7 @@ final class InputStateCoordinator: FocusStealModeController {
         if isLocked(bundleId) { return nil }
 
         let result = toggleEngineMode()
-        let newMode = engine.getMode()
-        if let bundleId {
-            perAppStore.saveMode(newMode, for: bundleId)
-        }
-        clearUnsyncedMode(for: activeSession)  // 새 전환이 미반영 모드를 대체한다 (doc 36)
-
+        recordUserModeChange(for: bundleId)
         return StateEffect(processResult: result, modeChanged: true)
     }
 
@@ -269,10 +271,7 @@ final class InputStateCoordinator: FocusStealModeController {
         // 한글 → 영문 전환 시 조합 중인 한글 flush
         let flushResult = (engine.getMode() == .korean && newMode != .korean) ? engine.flush() : nil
         setMode(newMode, syncCapsLock: false)
-        if let bundleId {
-            perAppStore.saveMode(newMode, for: bundleId)
-        }
-        clearUnsyncedMode(for: activeSession)
+        recordUserModeChange(for: bundleId)
         return StateEffect(processResult: flushResult, modeChanged: true)
     }
 
@@ -402,10 +401,7 @@ final class InputStateCoordinator: FocusStealModeController {
     func escapeToEnglish(for bundleId: String?, enabled: Bool) -> StateEffect? {
         guard enabled, engine.getMode() == .korean else { return nil }
         setMode(.english)
-        if let bundleId {
-            perAppStore.saveMode(.english, for: bundleId)
-        }
-        clearUnsyncedMode(for: activeSession)
+        recordUserModeChange(for: bundleId)
         return StateEffect(modeChanged: true)
     }
 

@@ -31,7 +31,7 @@ private enum CapsLockPermissions {
 }
 
 // MARK: - Input Mode IDs
-private enum InputModeID {
+enum InputModeID {
     static let korean  = "io.github.hiking90.inputmethod.Ongeul"
     static let english = "io.github.hiking90.inputmethod.Ongeul.English"
 
@@ -616,22 +616,22 @@ class OngeulInputController: IMKInputController {
         }
     }
 
+    /// 저장된 값이 없으면 `defaultValue`를 반환한다. `bool(forKey:)`는 없는 키에 false를 준다.
+    private static func boolSetting(_ key: String, default defaultValue: Bool) -> Bool {
+        let defaults = UserDefaults.standard
+        return defaults.object(forKey: key) == nil ? defaultValue : defaults.bool(forKey: key)
+    }
+
     fileprivate static var escapeToEnglish: Bool {
         get {
-            if UserDefaults.standard.object(forKey: escapeToEnglishKey) == nil {
-                return true
-            }
-            return UserDefaults.standard.bool(forKey: escapeToEnglishKey)
+            boolSetting(escapeToEnglishKey, default: true)
         }
         set { UserDefaults.standard.set(newValue, forKey: escapeToEnglishKey) }
     }
 
     fileprivate static var inputSourceLock: Bool {
         get {
-            if UserDefaults.standard.object(forKey: inputSourceLockKey) == nil {
-                return true
-            }
-            return UserDefaults.standard.bool(forKey: inputSourceLockKey)
+            boolSetting(inputSourceLockKey, default: true)
         }
         set {
             UserDefaults.standard.set(newValue, forKey: inputSourceLockKey)
@@ -649,10 +649,7 @@ class OngeulInputController: IMKInputController {
     /// 왼쪽 ⌘/⌥는 그대로 동작하므로 잃는 것이 없다.
     fileprivate static var toggleModifierSuppression: Bool {
         get {
-            if UserDefaults.standard.object(forKey: toggleModifierSuppressionKey) == nil {
-                return true
-            }
-            return UserDefaults.standard.bool(forKey: toggleModifierSuppressionKey)
+            boolSetting(toggleModifierSuppressionKey, default: true)
         }
         set { UserDefaults.standard.set(newValue, forKey: toggleModifierSuppressionKey) }
     }
@@ -664,11 +661,7 @@ class OngeulInputController: IMKInputController {
     /// activateApp이 "사용자가 메뉴바에서 직접 전환"을 감지하는 힌트로 사용한다.
     private static func currentSystemInputMode() -> InputMode? {
         guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else { return nil }
-        let id = unsafeBitCast(
-            TISGetInputSourceProperty(source, kTISPropertyInputSourceID),
-            to: CFString.self
-        ) as String
-        return InputModeID.toMode(id)
+        return InputModeID.toMode(source.inputSourceID)
     }
 
     /// 현재 macOS 키보드 입력 소스가 Ongeul(한/영 중 하나)인지.
@@ -741,7 +734,7 @@ class OngeulInputController: IMKInputController {
 
         // 놓친 notification 보조 확인 — Ongeul이 아닌 keyboard layout이면 복귀
         if Self.inputSourceLock {
-            InputSourceLock.shared.verifyAndRecover(source: "activateServer")
+            InputSourceLock.shared.verifyAndRecover(source: "activateServer", waitsForDeactivate: false)
         }
 
         loadLayoutIfNeeded()
@@ -751,7 +744,9 @@ class OngeulInputController: IMKInputController {
             UpdateChecker.shared.checkIfNeeded()
         }
 
-        guard let bundleId = (sender as? (any IMKTextInput))?.bundleIdentifier() else { return }
+        guard let client = sender as? (any IMKTextInput),
+              let bundleId = client.bundleIdentifier()
+        else { return }
         currentBundleId = bundleId
 
         // Pre-cache Chromium detection so deactivateServer always hits the cache.
@@ -766,9 +761,7 @@ class OngeulInputController: IMKInputController {
             session: self
         )
         refreshLockCache()
-        if let client = sender as? (any IMKTextInput) {
-            applyEffect(effect, to: client)
-        }
+        applyEffect(effect, to: client)
 
         // 아이콘 동기화 — 단, 시스템 입력 소스가 이미 현재 모드와 일치하면 selectMode를
         // 호출하지 않는다. Chromium 계열 앱(Chrome, Claude 데스크톱)은 selectMode로 입력
@@ -788,9 +781,8 @@ class OngeulInputController: IMKInputController {
             // 입력 소스 복원이 덮어쓰고, 복귀 직후의 키 전달이 약 0.5초 멈출 수 있다(측정).
             // debounce 경로로 넘겨 입력이 idle일 때 한 번만 호출한다.
             scheduleSelectMode(InputModeID.from(coordinator.mode))
-        } else if needsSelectMode, let client = sender as? (any IMKTextInput) {
-            let modeId = InputModeID.from(coordinator.mode)
-            client.selectMode(modeId)
+        } else if needsSelectMode {
+            client.selectMode(InputModeID.from(coordinator.mode))
         }
 
         // CapsLock이 toggle key일 때 방어적 LED OFF
@@ -1049,11 +1041,7 @@ class OngeulInputController: IMKInputController {
     /// 머신을 realLockOn으로 전이시킨 뒤라, 여기서 중단하면 모니터/엔진/LED가 drift한다.
     func performEnterRealCapsLock() {
         // 영문 모드로 SET (현재 모드 무관). setMode가 syncCapsLock=false라 LED 안 건드림.
-        if let effect = coordinator.setModeFromCapsLockPress(
-            korean: false, for: currentBundleId
-        ) {
-            applyEffect(effect, to: self.client())
-        }
+        performCapsLockModeSet(korean: false)
         // .hidRealLockOn 게이트가 active이므로 doc 30 mode-sync는 LED를 안 건드림 →
         // 본연 CapsLock LED를 직접 ON으로 set.
         CapsLockSync.setState(true)
@@ -1065,13 +1053,8 @@ class OngeulInputController: IMKInputController {
     /// LED는 HID 모드에서 *본연 CapsLock 활성 여부* 만을 표현하므로, 복원된 모드와 무관하게 항상 OFF.
     /// client 없이도 복원+LED는 수행한다 (doc 34) — enter와 동일한 drift 방지.
     func performExitRealCapsLock(restoreMode: InputMode) {
-        let korean = (restoreMode == .korean)
         // 모드 복원 (setMode가 syncCapsLock=false + HID 모드라 LED는 안 만짐).
-        if let effect = coordinator.setModeFromCapsLockPress(
-            korean: korean, for: currentBundleId
-        ) {
-            applyEffect(effect, to: self.client())
-        }
+        performCapsLockModeSet(korean: restoreMode == .korean)
         // LED는 항상 OFF — HID 모드에서 LED = realLockOn 표시 전용.
         CapsLockSync.setState(false)
     }
@@ -1086,7 +1069,7 @@ class OngeulInputController: IMKInputController {
         else { return }
         os_log("static flip (no controller): mode → %{public}@ (dropped commit=%d)",
                log: log, type: .default,
-               coordinator.mode == .korean ? "korean" : "english",
+               modeName(coordinator.mode),
                effect.processResult?.committed != nil ? 1 : 0)
     }
 
@@ -1097,12 +1080,17 @@ class OngeulInputController: IMKInputController {
         ) else { return }
         os_log("static capsLock SET (no controller): mode → %{public}@ (dropped commit=%d)",
                log: log, type: .default,
-               coordinator.mode == .korean ? "korean" : "english",
+               modeName(coordinator.mode),
                effect.processResult?.committed != nil ? 1 : 0)
     }
 
     func performVimEscapeFromTap() {
         guard let client: any IMKTextInput = self.client() else { return }
+        flushAndEscapeToEnglish(client: client)
+    }
+
+    /// ESC: 조합을 확정한 뒤, 설정이 켜져 있으면 영문 모드로 전환한다.
+    private func flushAndEscapeToEnglish(client: any IMKTextInput) {
         applyResult(coordinator.flush(), to: client)
         if let effect = coordinator.escapeToEnglish(
             for: currentBundleId, enabled: Self.escapeToEnglish
@@ -1236,7 +1224,7 @@ class OngeulInputController: IMKInputController {
         case .passToSystem:
             return false
 
-        case .flushAndPassToSystem:
+        case .flushAndPassToSystem, .space, .flushUnknownKey:
             applyResult(coordinator.flush(), to: client)
             return false
 
@@ -1255,27 +1243,14 @@ class OngeulInputController: IMKInputController {
             }
             return false
 
-        case .space:
-            applyResult(coordinator.flush(), to: client)
-            return false
-
         case .escape:
-            applyResult(coordinator.flush(), to: client)
-            if let effect = coordinator.escapeToEnglish(
-                for: currentBundleId, enabled: Self.escapeToEnglish
-            ) {
-                applyEffect(effect, to: client)
-            }
+            flushAndEscapeToEnglish(client: client)
             return false
 
         case .processKey(let label):
             let result = coordinator.processKey(key: label)
             applyResult(result, to: client)
             return result.handled
-
-        case .flushUnknownKey:
-            applyResult(coordinator.flush(), to: client)
-            return false
         }
     }
 
@@ -1352,7 +1327,7 @@ class OngeulInputController: IMKInputController {
         }
         if effect.modeChanged {
             os_log("mode → %{public}@", log: log, type: .default,
-                   coordinator.mode == .korean ? "korean" : "english")
+                   Self.modeName(coordinator.mode))
 
             // 메뉴바 아이콘 동기화 — 디바운스: 사용자 입력이 idle 상태가 될 때 호출.
             // 즉시 호출하면 macOS IMK가 ~100–350ms keystroke dispatch를 stall한다.

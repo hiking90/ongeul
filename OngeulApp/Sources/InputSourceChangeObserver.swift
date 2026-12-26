@@ -30,7 +30,7 @@ final class InputSourceChangeObserver: NSObject {
         DistributedNotificationCenter.default().addObserver(
             self,
             selector: #selector(inputSourceChanged),
-            name: .init("com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged"),
+            name: .selectedKeyboardInputSourceChanged,
             object: nil,
             suspensionBehavior: .deliverImmediately
         )

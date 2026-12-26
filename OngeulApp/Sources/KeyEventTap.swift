@@ -26,7 +26,7 @@ class KeyEventTap {
     }
     /// Ongeul이 지금 입력을 담당하고 있는지.
     ///
-    /// 탭은 **전역**이고 `uninstall()`은 호출되지 않으므로, 사용자가 ABC 등 다른 입력
+    /// 탭은 **전역**이고 설치된 뒤 제거하지 않으므로, 사용자가 ABC 등 다른 입력
     /// 소스로 바꿔도 콜백은 계속 돈다. 다른 입력기를 쓰는 동안 키를 건드리면 안 되는
     /// 경로는 반드시 이 게이트를 통과시켜야 한다 (doc 33 #1).
     ///
@@ -256,7 +256,7 @@ class KeyEventTap {
                 // 탭 설치 상태에서는 두 경로가 모두 발화하지만, 먼저 실행된 쪽이 flush+영문전환을
                 // 끝내면 나머지는 mode==.english로 인해 no-op이 되므로 실효 실행은 1회다.
                 if type == .keyDown
-                    && keyCode == 0x21  // [ key
+                    && keyCode == Int64(KeyCode.leftBracket)
                     && flags.contains(.maskControl)
                     && !flags.contains(.maskCommand)
                     && !flags.contains(.maskAlternate)
@@ -271,7 +271,7 @@ class KeyEventTap {
 
                 // === Shift+Space 처리 (shiftSpace 모드) ===
                 if KeyEventTap.toggleKey == .shiftSpace
-                    && keyCode == 49  // Space
+                    && keyCode == Int64(KeyCode.space)
                     && flags.contains(.maskShift)
                     && !flags.contains(.maskAlternate)
                     && !flags.contains(.maskCommand)
@@ -436,15 +436,4 @@ class KeyEventTap {
         }
     }
 
-    func uninstall() {
-        if let source = runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
-        }
-        if let tap = eventTap {
-            CGEvent.tapEnable(tap: tap, enable: false)
-        }
-        eventTap = nil
-        runLoopSource = nil
-        os_log("uninstall: CGEventTap removed", log: log, type: .info)
-    }
 }

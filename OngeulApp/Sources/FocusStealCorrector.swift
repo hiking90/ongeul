@@ -81,7 +81,9 @@ final class FocusStealCorrector {
 
     /// handleKeyDown에서 가장 먼저 호출. 이 키를 corrector가 어떻게 다루는지 결정.
     /// keyLabel은 controller가 NSEvent에서 추출한 결과 (printable이 아니면 nil).
-    func handle(keyCode: UInt16, keyLabel: String?) -> Handling {
+    /// `keyLabel`은 버퍼링 구간에서만 읽으므로 autoclosure로 받는다. 그 밖의 keyDown에서는
+    /// label 계산(문자열 bridge와 할당)을 하지 않는다.
+    func handle(keyCode: UInt16, keyLabel: @autoclosure () -> String?) -> Handling {
         // 1) Synthetic backspace 카운트다운: 우리가 post한 backspace의 echo.
         if keyCode == KeyCode.backspace && expectingBackspace > 0 {
             expectingBackspace -= 1
@@ -93,7 +95,7 @@ final class FocusStealCorrector {
         // 2) 버퍼링 가드: 세 가지 타이밍 모두 흡수.
         //    keyLabel이 nil(backspace/enter/arrow 등 non-printable)이어도 .consumed.
         if buffering || expectingBackspace > 0 || replayPending {
-            if let label = keyLabel {
+            if let label = keyLabel() {
                 keyBuffer.append(label)
             }
             return .consumed

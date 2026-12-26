@@ -117,8 +117,6 @@ pub trait Automata {
     fn backspace(&mut self) -> AutomataResult;
     /// 현재 조합을 확정하고 리셋한다.
     fn flush(&mut self) -> AutomataResult;
-    /// 현재 조합 중인 텍스트를 반환한다.
-    fn composing_text(&self) -> Option<String>;
     /// 현재 오토마타 상태를 반환한다.
     fn state(&self) -> AutomataState;
 }

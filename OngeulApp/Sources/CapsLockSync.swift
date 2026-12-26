@@ -62,10 +62,4 @@ enum CapsLockSync {
         expectedState = nil
         return true  // 예상과 다름 → 사용자 입력
     }
-
-    /// 설정 변경 시 LED OFF + 상태 초기화.
-    /// `toggleKey`를 `.capsLock`에서 다른 키로 변경할 때 호출.
-    static func reset() {
-        setState(false)
-    }
 }

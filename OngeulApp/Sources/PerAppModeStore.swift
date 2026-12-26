@@ -25,29 +25,30 @@ final class EnglishLockStore {
     private let defaults: UserDefaults
     private let key = "EnglishLockApps"
 
+    /// 저장 형식: [String: String] — bundleId → 잠금 직전 모드 ("korean" / "english").
+    /// init에서 한 번 읽고, 변경할 때마다 UserDefaults에 다시 쓴다. `isLocked`는
+    /// activateServer와 전환 키마다 호출되므로 매번 UserDefaults dictionary를 bridge하지
+    /// 않는다. 이 키를 쓰는 곳은 이 class뿐이다. 실행 중에 밖에서 바꾼 값(`defaults write`)은
+    /// 다음 실행부터 반영된다.
+    private var locks: [String: String]
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        self.locks = defaults.dictionary(forKey: key) as? [String: String] ?? [:]
     }
 
-    /// 저장 형식: [String: String] — bundleId → 잠금 직전 모드 ("korean" / "english")
     func isLocked(_ bundleId: String) -> Bool {
-        store()[bundleId] != nil
+        locks[bundleId] != nil
     }
 
     func addLock(for bundleId: String, previousMode: InputMode) {
-        var s = store()
-        s[bundleId] = previousMode == .korean ? "korean" : "english"
-        defaults.set(s, forKey: key)
+        locks[bundleId] = previousMode == .korean ? "korean" : "english"
+        defaults.set(locks, forKey: key)
     }
 
     func removeLock(for bundleId: String) -> InputMode? {
-        var s = store()
-        guard let raw = s.removeValue(forKey: bundleId) else { return nil }
-        defaults.set(s, forKey: key)
+        guard let raw = locks.removeValue(forKey: bundleId) else { return nil }
+        defaults.set(locks, forKey: key)
         return raw == "korean" ? .korean : .english
-    }
-
-    private func store() -> [String: String] {
-        defaults.dictionary(forKey: key) as? [String: String] ?? [:]
     }
 }

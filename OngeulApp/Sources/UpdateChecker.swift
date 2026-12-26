@@ -51,52 +51,31 @@ final class UpdateChecker {
 
                 self.lastCheckDate = Date()
 
-                if isCurrentPrerelease {
-                    // pre-release: 전체 릴리스 목록에서 업데이트 찾기
-                    // None = 업데이트 없음 (에러가 아님)
-                    if let info = parseReleasesResponse(
-                        json: json,
-                        currentVersion: currentVersion
-                    ), info.isUpdateAvailable {
-                        os_log("Update available: %{public}@ → %{public}@",
-                               log: Self.log, type: .default,
-                               self.currentVersion, info.latestVersion)
-                        showUpdateAvailable(
-                            current: currentVersion,
-                            latest: info.latestVersion,
-                            downloadURL: URL(string: info.downloadUrl)
-                        )
-                    } else {
-                        os_log("Up to date: %{public}@",
-                               log: Self.log, type: .info, self.currentVersion)
-                        if !silent { showUpToDate() }
-                    }
-                } else {
-                    // 정식 버전: /releases/latest 단일 응답
-                    guard let info = parseReleaseResponse(
-                        json: json,
-                        currentVersion: currentVersion
-                    ) else {
-                        os_log("Failed to parse release response",
-                               log: Self.log, type: .error)
-                        if !silent { showError() }
-                        return
-                    }
+                // pre-release: 전체 릴리스 목록에서 업데이트를 찾는다. nil은 업데이트 없음이다.
+                // 정식 버전: /releases/latest 단일 응답. nil은 parse 실패다.
+                let info = isCurrentPrerelease
+                    ? parseReleasesResponse(json: json, currentVersion: currentVersion)
+                    : parseReleaseResponse(json: json, currentVersion: currentVersion)
+                if info == nil, !isCurrentPrerelease {
+                    os_log("Failed to parse release response",
+                           log: Self.log, type: .error)
+                    if !silent { showError() }
+                    return
+                }
 
-                    if info.isUpdateAvailable {
-                        os_log("Update available: %{public}@ → %{public}@",
-                               log: Self.log, type: .default,
-                               self.currentVersion, info.latestVersion)
-                        showUpdateAvailable(
-                            current: currentVersion,
-                            latest: info.latestVersion,
-                            downloadURL: URL(string: info.downloadUrl)
-                        )
-                    } else {
-                        os_log("Up to date: %{public}@",
-                               log: Self.log, type: .info, self.currentVersion)
-                        if !silent { showUpToDate() }
-                    }
+                if let info, info.isUpdateAvailable {
+                    os_log("Update available: %{public}@ → %{public}@",
+                           log: Self.log, type: .default,
+                           self.currentVersion, info.latestVersion)
+                    showUpdateAvailable(
+                        current: currentVersion,
+                        latest: info.latestVersion,
+                        downloadURL: URL(string: info.downloadUrl)
+                    )
+                } else {
+                    os_log("Up to date: %{public}@",
+                           log: Self.log, type: .info, self.currentVersion)
+                    if !silent { showUpToDate() }
                 }
             } catch {
                 os_log("Update check failed: %{public}@",

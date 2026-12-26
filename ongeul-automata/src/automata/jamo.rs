@@ -46,13 +46,34 @@ impl JamoAutomata {
         }
     }
 
-    /// 현재 버퍼의 조합 문자열을 확정 텍스트로 반환하고 리셋한다.
-    fn commit_current(&mut self) -> Option<String> {
-        let text = self.buffer.to_string();
+    /// 조합 버퍼와 백스페이스 복원용 저장값을 모두 비운다.
+    fn reset_all(&mut self) {
         self.buffer.reset();
         self.prev_jungseong = None;
         self.prev_jongseong = None;
+    }
+
+    /// 현재 버퍼의 조합 문자열을 확정 텍스트로 반환하고 리셋한다.
+    fn commit_current(&mut self) -> Option<String> {
+        let text = self.buffer.to_string();
+        self.reset_all();
         text
+    }
+
+    /// 현재 조합을 확정하고 새 초성으로 S1(Choseong)을 시작한다.
+    fn commit_and_start_choseong(&mut self, l_idx: u32) -> AutomataResult {
+        let committed = self.commit_current();
+        self.buffer.choseong = Some(l_idx);
+        self.buffer.state = AutomataState::Choseong;
+        AutomataResult::handled(committed, self.buffer.to_string())
+    }
+
+    /// 현재 조합을 확정하고 초성 없는 새 모음으로 S2(Jungseong)를 시작한다.
+    fn commit_and_start_jungseong(&mut self, v_idx: u32) -> AutomataResult {
+        let committed = self.commit_current();
+        self.buffer.jungseong = Some(v_idx);
+        self.buffer.state = AutomataState::Jungseong;
+        AutomataResult::handled(committed, self.buffer.to_string())
     }
 
     /// S0(Empty) + 자음 → S1(Choseong)
@@ -63,25 +84,11 @@ impl JamoAutomata {
     }
 
     /// S0(Empty) + 모음 → S2(Jungseong) — 초성 없이 모음만
-    fn process_empty_vowel(&mut self, v_idx: u32) -> AutomataResult {
-        self.buffer.jungseong = Some(v_idx);
-        self.buffer.state = AutomataState::Jungseong;
-        AutomataResult::handled(None, self.buffer.to_string())
-    }
-
     /// S1(Choseong) + 모음 → S2(Jungseong)
-    fn process_choseong_vowel(&mut self, v_idx: u32) -> AutomataResult {
+    fn process_first_vowel(&mut self, v_idx: u32) -> AutomataResult {
         self.buffer.jungseong = Some(v_idx);
         self.buffer.state = AutomataState::Jungseong;
         AutomataResult::handled(None, self.buffer.to_string())
-    }
-
-    /// S1(Choseong) + 자음 → 현재 확정 + 새 S1(Choseong)
-    fn process_choseong_consonant(&mut self, l_idx: u32) -> AutomataResult {
-        let committed = self.commit_current();
-        self.buffer.choseong = Some(l_idx);
-        self.buffer.state = AutomataState::Choseong;
-        AutomataResult::handled(committed, self.buffer.to_string())
     }
 
     /// S2(Jungseong) + 모음: 겹모음 가능하면 S3, 아니면 확정 + 새 모음
@@ -105,27 +112,21 @@ impl JamoAutomata {
         }
 
         // 겹모음 불가 → 현재 확정, 새 모음 시작
-        let committed = self.commit_current();
-        self.buffer.jungseong = Some(v_idx);
-        self.buffer.state = AutomataState::Jungseong;
-        AutomataResult::handled(committed, self.buffer.to_string())
+        self.commit_and_start_jungseong(v_idx)
     }
 
-    /// S2(Jungseong) + 자음: 종성 가능하면 S4, 불가면 확정 + 새 초성
+    /// S2(Jungseong) / S3(Jungseong2) + 자음: 종성 가능하면 S4, 불가면 확정 + 새 초성
     fn process_jungseong_consonant(&mut self, ch: char, l_idx: u32) -> AutomataResult {
-        // 모아주기: 초성 없이 모음만 있으면 자음을 초성 자리에 삽입
+        // 모아주기: 초성 없이 (겹)모음만 있으면 자음을 초성 자리에 삽입
         if self.buffer.choseong.is_none() {
             self.buffer.choseong = Some(l_idx);
-            // 상태는 Jungseong 유지 (초성+중성 보유)
+            // 상태는 Jungseong / Jungseong2 그대로 유지 (초성+중성 보유)
             return AutomataResult::handled(None, self.buffer.to_string());
         }
 
         if unicode::is_jongseong_impossible(ch) {
             // 종성 불가 자음 → 현재 확정, 새 초성
-            let committed = self.commit_current();
-            self.buffer.choseong = Some(l_idx);
-            self.buffer.state = AutomataState::Choseong;
-            return AutomataResult::handled(committed, self.buffer.to_string());
+            return self.commit_and_start_choseong(l_idx);
         }
 
         if let Some(t_idx) = unicode::compat_to_jongseong(ch) {
@@ -134,38 +135,7 @@ impl JamoAutomata {
             AutomataResult::handled(None, self.buffer.to_string())
         } else {
             // 종성 매핑 없음 → 확정 + 새 초성
-            let committed = self.commit_current();
-            self.buffer.choseong = Some(l_idx);
-            self.buffer.state = AutomataState::Choseong;
-            AutomataResult::handled(committed, self.buffer.to_string())
-        }
-    }
-
-    /// S3(Jungseong2) + 자음: 종성 가능하면 S4, 불가면 확정 + 새 초성
-    fn process_jungseong2_consonant(&mut self, ch: char, l_idx: u32) -> AutomataResult {
-        // 모아주기: 초성 없이 겹모음만 있으면 자음을 초성 자리에 삽입
-        if self.buffer.choseong.is_none() {
-            self.buffer.choseong = Some(l_idx);
-            // 상태는 Jungseong2 유지
-            return AutomataResult::handled(None, self.buffer.to_string());
-        }
-
-        if unicode::is_jongseong_impossible(ch) {
-            let committed = self.commit_current();
-            self.buffer.choseong = Some(l_idx);
-            self.buffer.state = AutomataState::Choseong;
-            return AutomataResult::handled(committed, self.buffer.to_string());
-        }
-
-        if let Some(t_idx) = unicode::compat_to_jongseong(ch) {
-            self.buffer.jongseong = Some(t_idx);
-            self.buffer.state = AutomataState::Jongseong;
-            AutomataResult::handled(None, self.buffer.to_string())
-        } else {
-            let committed = self.commit_current();
-            self.buffer.choseong = Some(l_idx);
-            self.buffer.state = AutomataState::Choseong;
-            AutomataResult::handled(committed, self.buffer.to_string())
+            self.commit_and_start_choseong(l_idx)
         }
     }
 
@@ -194,10 +164,7 @@ impl JamoAutomata {
         }
 
         // 겹종성 불가 → 현재 확정, 새 초성
-        let committed = self.commit_current();
-        self.buffer.choseong = Some(l_idx);
-        self.buffer.state = AutomataState::Choseong;
-        AutomataResult::handled(committed, self.buffer.to_string())
+        self.commit_and_start_choseong(l_idx)
     }
 
     /// S4(Jongseong) + 모음: ★종성 분리★
@@ -217,19 +184,14 @@ impl JamoAutomata {
         let Some(next_l) = unicode::jongseong_to_choseong(t) else {
             // 종성 분리 불가: 현재 음절을 종성 포함 그대로 확정 + 새 모음만 시작
             crate::warn_unexpected_input("jongseong_to_choseong", t);
-            let committed = self.commit_current();
-            self.buffer.jungseong = Some(v_idx);
-            self.buffer.state = AutomataState::Jungseong;
-            return AutomataResult::handled(committed, self.buffer.to_string());
+            return self.commit_and_start_jungseong(v_idx);
         };
 
         // 현재 음절을 종성 없이 확정
         let committed = unicode::compose_syllable(l, v, 0).map(|ch| ch.to_string());
 
         // 새 음절: 이전 종성이 초성 + 새 모음
-        self.buffer.reset();
-        self.prev_jungseong = None;
-        self.prev_jongseong = None;
+        self.reset_all();
         self.buffer.choseong = Some(next_l);
         self.buffer.jungseong = Some(v_idx);
         self.buffer.state = AutomataState::Jungseong;
@@ -254,39 +216,23 @@ impl JamoAutomata {
         let Some((first_t, second_ch)) = unicode::split_double_jongseong(t) else {
             // 겹종성 분리 불가: 현재 음절 그대로 확정 + 새 모음만 시작
             crate::warn_unexpected_input("split_double_jongseong", t);
-            let committed = self.commit_current();
-            self.buffer.jungseong = Some(v_idx);
-            self.buffer.state = AutomataState::Jungseong;
-            return AutomataResult::handled(committed, self.buffer.to_string());
+            return self.commit_and_start_jungseong(v_idx);
         };
         let Some(next_l) = unicode::compat_to_choseong(second_ch) else {
             // 둘째 자모 초성 변환 불가: 현재 음절 그대로 확정 + 새 모음만 시작
             crate::warn_unexpected_input("compat_to_choseong", second_ch);
-            let committed = self.commit_current();
-            self.buffer.jungseong = Some(v_idx);
-            self.buffer.state = AutomataState::Jungseong;
-            return AutomataResult::handled(committed, self.buffer.to_string());
+            return self.commit_and_start_jungseong(v_idx);
         };
 
         // 현재 음절: 첫째 종성만 유지하고 확정
         let committed = unicode::compose_syllable(l, v, first_t).map(|ch| ch.to_string());
 
         // 새 음절: 둘째 자모가 초성 + 새 모음
-        self.buffer.reset();
-        self.prev_jungseong = None;
-        self.prev_jongseong = None;
+        self.reset_all();
         self.buffer.choseong = Some(next_l);
         self.buffer.jungseong = Some(v_idx);
         self.buffer.state = AutomataState::Jungseong;
 
-        AutomataResult::handled(committed, self.buffer.to_string())
-    }
-
-    /// S5(Jongseong2) + 자음 → 현재 확정, 새 초성
-    fn process_jongseong2_consonant(&mut self, l_idx: u32) -> AutomataResult {
-        let committed = self.commit_current();
-        self.buffer.choseong = Some(l_idx);
-        self.buffer.state = AutomataState::Choseong;
         AutomataResult::handled(committed, self.buffer.to_string())
     }
 }
@@ -305,122 +251,40 @@ impl Automata for JamoAutomata {
             return AutomataResult::not_handled();
         }
 
-        match self.buffer.state {
-            AutomataState::Empty => {
-                if is_consonant {
-                    let l_idx = try_convert!(
-                        unicode::compat_to_choseong(ch),
-                        self,
-                        "compat_to_choseong",
-                        ch
-                    );
-                    self.process_empty_consonant(l_idx)
-                } else {
-                    let v_idx = try_convert!(
-                        unicode::compat_to_jungseong(ch),
-                        self,
-                        "compat_to_jungseong",
-                        ch
-                    );
-                    self.process_empty_vowel(v_idx)
-                }
+        // 변환은 모음/자음 분기당 한 번만 한다. 실패하면 상태와 무관하게
+        // 경고 후 현재 조합을 확정하고 반환한다 (try_convert!).
+        if is_vowel {
+            let v_idx = try_convert!(
+                unicode::compat_to_jungseong(ch),
+                self,
+                "compat_to_jungseong",
+                ch
+            );
+            match self.buffer.state {
+                AutomataState::Empty | AutomataState::Choseong => self.process_first_vowel(v_idx),
+                AutomataState::Jungseong => self.process_jungseong_vowel(v_idx, layout),
+                // 겹모음 상태에서 또 모음 → 현재 확정 + 새 모음
+                AutomataState::Jungseong2 => self.commit_and_start_jungseong(v_idx),
+                AutomataState::Jongseong => self.process_jongseong_vowel(v_idx),
+                AutomataState::Jongseong2 => self.process_jongseong2_vowel(v_idx),
             }
-            AutomataState::Choseong => {
-                if is_vowel {
-                    let v_idx = try_convert!(
-                        unicode::compat_to_jungseong(ch),
-                        self,
-                        "compat_to_jungseong",
-                        ch
-                    );
-                    self.process_choseong_vowel(v_idx)
-                } else {
-                    let l_idx = try_convert!(
-                        unicode::compat_to_choseong(ch),
-                        self,
-                        "compat_to_choseong",
-                        ch
-                    );
-                    self.process_choseong_consonant(l_idx)
+        } else {
+            let l_idx = try_convert!(
+                unicode::compat_to_choseong(ch),
+                self,
+                "compat_to_choseong",
+                ch
+            );
+            match self.buffer.state {
+                AutomataState::Empty => self.process_empty_consonant(l_idx),
+                // S1(Choseong) / S5(Jongseong2) + 자음 → 현재 확정 + 새 S1(Choseong)
+                AutomataState::Choseong | AutomataState::Jongseong2 => {
+                    self.commit_and_start_choseong(l_idx)
                 }
-            }
-            AutomataState::Jungseong => {
-                if is_vowel {
-                    let v_idx = try_convert!(
-                        unicode::compat_to_jungseong(ch),
-                        self,
-                        "compat_to_jungseong",
-                        ch
-                    );
-                    self.process_jungseong_vowel(v_idx, layout)
-                } else {
-                    let l_idx = try_convert!(
-                        unicode::compat_to_choseong(ch),
-                        self,
-                        "compat_to_choseong",
-                        ch
-                    );
+                AutomataState::Jungseong | AutomataState::Jungseong2 => {
                     self.process_jungseong_consonant(ch, l_idx)
                 }
-            }
-            AutomataState::Jungseong2 => {
-                if is_vowel {
-                    // 겹모음 상태에서 또 모음 → 현재 확정 + 새 모음
-                    let committed = self.commit_current();
-                    let Some(v_idx) = unicode::compat_to_jungseong(ch) else {
-                        crate::warn_unexpected_input("compat_to_jungseong", ch);
-                        return AutomataResult::handled(committed, None);
-                    };
-                    self.buffer.jungseong = Some(v_idx);
-                    self.buffer.state = AutomataState::Jungseong;
-                    AutomataResult::handled(committed, self.buffer.to_string())
-                } else {
-                    let l_idx = try_convert!(
-                        unicode::compat_to_choseong(ch),
-                        self,
-                        "compat_to_choseong",
-                        ch
-                    );
-                    self.process_jungseong2_consonant(ch, l_idx)
-                }
-            }
-            AutomataState::Jongseong => {
-                if is_vowel {
-                    let v_idx = try_convert!(
-                        unicode::compat_to_jungseong(ch),
-                        self,
-                        "compat_to_jungseong",
-                        ch
-                    );
-                    self.process_jongseong_vowel(v_idx)
-                } else {
-                    let l_idx = try_convert!(
-                        unicode::compat_to_choseong(ch),
-                        self,
-                        "compat_to_choseong",
-                        ch
-                    );
-                    self.process_jongseong_consonant(ch, l_idx, layout)
-                }
-            }
-            AutomataState::Jongseong2 => {
-                if is_vowel {
-                    let v_idx = try_convert!(
-                        unicode::compat_to_jungseong(ch),
-                        self,
-                        "compat_to_jungseong",
-                        ch
-                    );
-                    self.process_jongseong2_vowel(v_idx)
-                } else {
-                    let l_idx = try_convert!(
-                        unicode::compat_to_choseong(ch),
-                        self,
-                        "compat_to_choseong",
-                        ch
-                    );
-                    self.process_jongseong2_consonant(l_idx)
-                }
+                AutomataState::Jongseong => self.process_jongseong_consonant(ch, l_idx, layout),
             }
         }
     }
@@ -433,9 +297,7 @@ impl Automata for JamoAutomata {
             }
             AutomataState::Choseong => {
                 // S1 → S0: 초성 제거
-                self.buffer.reset();
-                self.prev_jungseong = None;
-                self.prev_jongseong = None;
+                self.reset_all();
                 AutomataResult::handled(None, None)
             }
             AutomataState::Jungseong => {
@@ -499,10 +361,6 @@ impl Automata for JamoAutomata {
         }
         let committed = self.commit_current();
         AutomataResult::handled(committed, None)
-    }
-
-    fn composing_text(&self) -> Option<String> {
-        self.buffer.to_string()
     }
 
     fn state(&self) -> AutomataState {

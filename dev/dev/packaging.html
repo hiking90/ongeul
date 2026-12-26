@@ -214,13 +214,24 @@
 <ul>
 <li>설치 대상: macOS 14.0 이상</li>
 <li>아키텍처: x86_64, arm64</li>
-<li>설치 위치: <code>/Library/Input Methods</code> (시스템 도메인만 허용)</li>
+<li>설치 위치: 부팅 볼륨의 <code>/Library/Input Methods</code> (<code>rootVolumeOnly="true"</code>)</li>
 </ul>
 <p>사용자 도메인은 0.4.2에서 제거했습니다. 사용자 도메인의 스크립트는 사용자 권한으로 실행되어
 <code>/Library</code>의 기존 앱을 지우지 못하므로, 앱이 두 곳에 남아 TIS 항목이 중복됩니다.</p>
-<p><code>enable_currentUserHome="false"</code>를 설정해도 <code>installer -dominfo</code>의 출력만 <code>LocalSystem</code>으로 바뀌고,
-<code>installer -target CurrentUserHomeDirectory</code>는 그대로 <code>~/Library</code>에 설치합니다. 그래서 <code>preinstall</code>이
-root가 아니면 <code>exit 1</code>로 설치를 중단합니다.</p>
+<p>설치 프로그램의 대상 선택 화면은 <code>&lt;domains&gt;</code> 대신 <code>rootVolumeOnly="true"</code>를 써서 없앴습니다.
+설치 프로그램에서 확인한 동작은 다음과 같습니다.</p>
+<div class="table-wrapper"><table><thead><tr><th><code>distribution.xml</code></th><th>소개 화면에서 "계속"을 누른 뒤</th><th>확인한 macOS</th></tr></thead><tbody>
+<tr><td><code>&lt;domains enable_localSystem="true"&gt;</code>만 (0.4.2)</td><td>대상 선택 화면. 고를 수 있는 항목은 "모든 사용자를 위해 설치" 하나</td><td>26.6.2</td></tr>
+<tr><td>둘 다 없음</td><td>설치 유형 화면. "설치 위치 변경" 버튼이 있고, 누르면 디스크 선택 화면이 열림</td><td>26.6.2</td></tr>
+<tr><td><code>rootVolumeOnly="true"</code>만</td><td>설치 유형 화면. "설치 위치 변경" 버튼 없음</td><td>15.7.7, 26.6.2</td></tr>
+</tbody></table>
+</div>
+<p>왼쪽 단계 목록의 "대상 디스크 선택" 항목은 세 경우 모두 남습니다. <code>rootVolumeOnly</code>는 Apple 문서에
+deprecated로 적혀 있으므로, 새 macOS에서 화면이 다시 나오면 이 표부터 다시 측정합니다.</p>
+<p><code>&lt;domains&gt;</code>에서 <code>enable_currentUserHome="false"</code>를 설정했을 때 <code>installer -dominfo</code>의 출력만
+<code>LocalSystem</code>으로 바뀌고, <code>installer -target CurrentUserHomeDirectory</code>는 그대로 <code>~/Library</code>에 설치했습니다.
+<code>rootVolumeOnly</code>가 이 명령을 막는지는 측정하지 않았습니다. 어느 경우든 <code>preinstall</code>이 root가 아니면
+<code>exit 1</code>로 설치를 중단합니다.</p>
 <h3 id="설치-스크립트"><a class="header" href="#설치-스크립트">설치 스크립트</a></h3>
 <p><code>tccutil reset Accessibility</code>는 기존 앱과 새 앱의 Team ID가 다르거나, 새 앱이 ad-hoc 서명이거나,
 기존 앱이 없을 때만 실행합니다. 기존 앱의 Team ID는 <code>preinstall</code>이 스크립트 디렉터리에 파일로 남기고
